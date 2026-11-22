@@ -21,7 +21,6 @@
     { id: 'notes_diary', label: 'Journal', icon: 'pen' },
     { id: 'notes_meetings', label: 'Meetings', icon: 'users' },
     { id: 'notes_all', label: 'All', icon: 'asterisk' },
-    { id: 'notes_unclassified', label: 'Unclassified', icon: 'circle-dot' },
   ];
   const page = $derived(readState?.page);
   function create() {

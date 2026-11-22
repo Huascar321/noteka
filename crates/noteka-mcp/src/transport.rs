@@ -82,11 +82,11 @@ pub fn busy() -> ErrorData {
     .expect("static error")
 }
 pub fn cancelled() -> ErrorData {
-    ErrorData::invalid_request("Solicitud cancelada.", None)
+    ErrorData::invalid_request("Request canceled.", None)
 }
 pub fn delivery(request_id: &str, write: bool) -> ErrorData {
     ErrorData::internal_error(
-        "Resultado no entregable; consultá el estado antes de repetir una mutación.",
+        "The result could not be delivered. Check the status before retrying a mutation.",
         Some(
             json!({"reason":"response_too_large","request_id":request_id,"core_completed":true,"effects_may_be_committed":write}),
         ),
@@ -123,7 +123,7 @@ where
     })
     .await
     .map_err(|_| {
-        ErrorData::internal_error("Ejecución local interrumpida; consultá estado.", None)
+        ErrorData::internal_error("The local run was interrupted. Check its status.", None)
     })??;
     if state.cancelled.load(Ordering::Acquire) || shared.stopping() {
         return Err(cancelled());
@@ -188,7 +188,7 @@ impl Output {
                     delivery(&request_id, effects)
                 } else {
                     ErrorData::internal_error(
-                        "Mensaje excede el límite.",
+                        "The message exceeds the limit.",
                         Some(json!({"reason":"response_too_large"})),
                     )
                 };
@@ -274,7 +274,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
                 if output
                     .enqueue(
                         ServerJsonRpcMessage::error(
-                            ErrorData::parse_error("JSON inválido.", None),
+                            ErrorData::parse_error("Invalid JSON.", None),
                             None,
                         ),
                         false,
@@ -300,7 +300,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
             if output
                 .enqueue(
                     ServerJsonRpcMessage::error(
-                        ErrorData::invalid_params("arguments debe ser un objeto.", None),
+                        ErrorData::invalid_params("arguments must be an object.", None),
                         id,
                     ),
                     false,
@@ -318,7 +318,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
             && value["method"] != "initialize"
             && value["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"] == "2025-11-25"
         {
-            if output.enqueue(ServerJsonRpcMessage::error(ErrorData::invalid_request("Legacy requiere initialize/initialized y metadata de sesión, no negociación inline.",None),id),false).is_err() { break; }
+            if output.enqueue(ServerJsonRpcMessage::error(ErrorData::invalid_request("Legacy mode requires initialize/initialized and session metadata. Inline negotiation is unsupported.",None),id),false).is_err() { break; }
             continue;
         }
         let message: ClientJsonRpcMessage = match serde_json::from_value(value) {
@@ -327,7 +327,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
                 if output
                     .enqueue(
                         ServerJsonRpcMessage::error(
-                            ErrorData::invalid_request("Mensaje MCP inválido.", None),
+                            ErrorData::invalid_request("Invalid MCP message.", None),
                             id,
                         ),
                         false,
@@ -359,7 +359,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
                 let admitted = {
                     let mut m = shared.requests.lock().expect("request state");
                     if m.contains_key(&r.id) {
-                        Err(ErrorData::invalid_request("ID activo duplicado.", None))
+                        Err(ErrorData::invalid_request("Duplicate active ID.", None))
                     } else if m.len() >= 4 {
                         Err(busy())
                     } else {

@@ -25,7 +25,7 @@
     if (locator.kind === 'pdfkit_page_text') return `PDFKit · page ${locator.page_number}`;
     if (locator.kind === 'pdf_ocr_region_text') return `Inferred PDF OCR · page ${locator.page_number} · region ${locator.region_ordinal}`;
     if (locator.kind === 'image_ocr_region_text') return `Inferred OCR · region ${locator.region_ordinal}`;
-    return `XLSX · hoja ID ${locator.sheet_id} · ${locator.reference} · ${locator.field}`;
+    return `XLSX · sheet ID ${locator.sheet_id} · ${locator.reference} · ${locator.field}`;
   }
 </script>
 
@@ -33,7 +33,7 @@
   <form class="search-form" onsubmit={(event) => { event.preventDefault(); void reader.search(criteria()); }}>
     <label>Attachment text<input class="glass-field" aria-label="Attachment text" bind:value={query} oninput={reset} placeholder="1–16 terms · up to 256 UTF-8 bytes" /></label>
     <label>Extractor<select class="glass-field" aria-label="Attachment extractor" bind:value={extractor} onchange={reset}>
-      <option value="">All extractors</option><option value="utf8_text">UTF-8 text</option><option value="pdfium_text">PDF universal (PDFium)</option><option value="pdf_text">PDF textual</option><option value="xlsx_cells">Celdas XLSX</option><option value="image_ocr">Image OCR (inferred)</option><option value="pdfkit_text">PDFKit (texto seleccionable)</option><option value="paddle_ocr">PDF OCR universal (PaddleOCR)</option><option value="pdf_ocr">PDF OCR (inferido)</option>
+      <option value="">All extractors</option><option value="utf8_text">UTF-8 text</option><option value="pdfium_text">Universal PDF (PDFium)</option><option value="pdf_text">PDF text</option><option value="xlsx_cells">XLSX cells</option><option value="image_ocr">Image OCR (inferred)</option><option value="pdfkit_text">PDFKit (selectable text)</option><option value="paddle_ocr">Universal PDF OCR (PaddleOCR)</option><option value="pdf_ocr">PDF OCR (inferred)</option>
     </select></label>
     <label>Optional job ID<input class="glass-field" aria-label="Attachment job" bind:value={jobId} oninput={reset} /></label>
     <label>Optional attachment ID<input class="glass-field" aria-label="Attachment ID" bind:value={attachmentId} oninput={reset} /></label>
@@ -51,13 +51,13 @@
     </div>
   {:else if view.page}
     <section class="attachment-coverage" aria-label="Attachment coverage">
-      <h3>Cobertura filtrada</h3>
+      <h3>Filtered coverage</h3>
       <dl>
-        <dt>Generaciones seleccionadas</dt><dd data-coverage="indexed_generations">{view.page.coverage.indexed_generations}</dd>
+        <dt>Selected generations</dt><dd data-coverage="indexed_generations">{view.page.coverage.indexed_generations}</dd>
         <dt>Compatible but not indexed</dt><dd data-coverage="unindexed_supported_generations">{view.page.coverage.unindexed_supported_generations}</dd>
         <dt>Incompatible</dt><dd data-coverage="unsupported_generations">{view.page.coverage.unsupported_generations}</dd>
         <dt>Jobs without a generation</dt><dd data-coverage="jobs_without_generation">{view.page.coverage.jobs_without_generation}</dd>
-        <dt>Fragmentos seleccionados</dt><dd data-coverage="fragments">{view.page.coverage.fragments}</dd>
+        <dt>Selected fragments</dt><dd data-coverage="fragments">{view.page.coverage.fragments}</dd>
         <dt>Selected text bytes</dt><dd data-coverage="text_bytes">{view.page.coverage.text_bytes}</dd>
         <dt>Profile</dt><dd data-page="profile">{view.page.profile}</dd>
         <dt>Index version / revision</dt><dd>{view.page.version} / <span data-page="revision">{view.page.revision}</span></dd>
@@ -94,22 +94,22 @@
             {:else if hit.locator.kind === 'pdf_page_text'}
               <dt>Page (1-based)</dt><dd data-locator="page_number">{hit.locator.page_number}</dd>
               <dt>Derived text bytes [start, end)</dt><dd><span data-locator="text_byte_start">{hit.locator.text_byte_start}</span>–<span data-locator="text_byte_end">{hit.locator.text_byte_end}</span></dd>
-              <dt>Alcance PDF</dt><dd data-locator="scope">{hit.locator.scope}</dd>
-              <dt>Limitaciones PDF</dt><dd data-locator="limitations">{hit.locator.limitations.join(', ')}</dd>
+              <dt>PDF scope</dt><dd data-locator="scope">{hit.locator.scope}</dd>
+              <dt>PDF limitations</dt><dd data-locator="limitations">{hit.locator.limitations.join(', ')}</dd>
             {:else if hit.locator.kind === 'pdfkit_page_text'}
               <dt>PDFKit projection</dt><dd data-locator="projection">{hit.locator.projection}</dd>
-              <dt>Perfil PDFKit</dt><dd data-locator="profile">{hit.locator.profile}</dd>
+              <dt>PDFKit profile</dt><dd data-locator="profile">{hit.locator.profile}</dd>
               <dt>Physical page (1-based)</dt><dd data-locator="page_number">{hit.locator.page_number}</dd>
               <dt>Derived page bytes</dt><dd data-locator="page_bytes">{hit.locator.page_bytes}</dd>
               <dt>Derived text bytes [start, end)</dt><dd><span data-locator="text_byte_start">{hit.locator.text_byte_start}</span>–<span data-locator="text_byte_end">{hit.locator.text_byte_end}</span></dd>
               <dt>Engine and system</dt><dd data-locator="engine">{JSON.stringify(hit.locator.engine)}</dd>
-              <dt>Limitaciones PDFKit</dt><dd data-locator="limitations">{hit.locator.limitations.join(', ')}</dd>
+              <dt>PDFKit limitations</dt><dd data-locator="limitations">{hit.locator.limitations.join(', ')}</dd>
             {:else if hit.locator.kind === 'pdf_ocr_region_text'}
               <dt>PDF OCR projection</dt><dd data-locator="projection">{hit.locator.projection}</dd>
               <dt>Physical page (1-based)</dt><dd data-locator="page_number">{hit.locator.page_number}</dd>
               <dt>Local / global region (0-based)</dt><dd><span data-locator="region_ordinal">{hit.locator.region_ordinal}</span> / {hit.locator.global_region_ordinal}</dd>
               <dt>Profile</dt><dd data-locator="profile">{hit.locator.profile}</dd>
-              <dt>Raster derivado completo</dt><dd data-locator="raster">{JSON.stringify(hit.locator.raster)}</dd>
+              <dt>Full derived raster</dt><dd data-locator="raster">{JSON.stringify(hit.locator.raster)}</dd>
               <dt>Engine and system</dt><dd data-locator="engine">{JSON.stringify(hit.locator.engine)}</dd>
               <dt>Normalized raster bounding box</dt><dd data-locator="bbox">{JSON.stringify(hit.locator.bbox)}</dd>
               <dt>Engine confidence</dt><dd data-locator="confidence">{hit.locator.confidence}</dd>

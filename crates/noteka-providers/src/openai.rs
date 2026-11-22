@@ -91,7 +91,7 @@ pub fn login(store: &dyn CredentialStore) -> Result<Session> {
             .collect::<Vec<_>>()
             .join("&")
     );
-    eprintln!("Abrí esta URL para autorizar Noteka:\n{url}");
+    eprintln!("Open this URL to authorize Noteka:\n{url}");
     let _ = open_browser(&url);
     let callback = wait_callback(port, "/auth/callback", &state, Duration::from_secs(900))?;
     let issued_client = callback
@@ -101,7 +101,7 @@ pub fn login(store: &dyn CredentialStore) -> Result<Session> {
     if issued_client == CLIENT_DYNAMIC {
         return Err(ProviderError::new(
             "registration_incomplete",
-            "El callback no entregó el client_id emitido",
+            "The callback did not include the issued client_id",
         ));
     }
     let token = exchange(
@@ -118,7 +118,7 @@ pub fn login(store: &dyn CredentialStore) -> Result<Session> {
     let id_token = token
         .id_token
         .clone()
-        .ok_or_else(|| ProviderError::new("invalid_id_token", "Falta id_token"))?;
+        .ok_or_else(|| ProviderError::new("invalid_id_token", "Missing id_token"))?;
     let claims = verify_id_token(&base, &id_token, &issued_client, &nonce)?;
     let now = now();
     let session = Session {
@@ -145,7 +145,7 @@ fn exchange(base: &str, form: &[(&str, &str)]) -> Result<TokenReply> {
         Duration::from_secs(30),
     )?;
     serde_json::from_value(value)
-        .map_err(|e| ProviderError::new("auth_http", format!("Token inválido: {e}")))
+        .map_err(|e| ProviderError::new("auth_http", format!("Invalid token: {e}")))
 }
 fn verify_id_token(base: &str, token: &str, client_id: &str, nonce: &str) -> Result<Claims> {
     let discovery = get_json(
@@ -155,38 +155,38 @@ fn verify_id_token(base: &str, token: &str, client_id: &str, nonce: &str) -> Res
     )?;
     let jwks_url = discovery["jwks_uri"]
         .as_str()
-        .ok_or_else(|| ProviderError::new("invalid_id_token", "Discovery sin jwks_uri"))?;
+        .ok_or_else(|| ProviderError::new("invalid_id_token", "Discovery response is missing jwks_uri"))?;
     let jwks: JwkSet =
         serde_json::from_value(get_json(jwks_url, None, Duration::from_secs(20))?)
-            .map_err(|e| ProviderError::new("invalid_id_token", format!("JWKS inválido: {e}")))?;
+            .map_err(|e| ProviderError::new("invalid_id_token", format!("Invalid JWKS: {e}")))?;
     let header = decode_header(token)
-        .map_err(|_| ProviderError::new("invalid_id_token", "Header JWT inválido"))?;
+        .map_err(|_| ProviderError::new("invalid_id_token", "Invalid JWT header"))?;
     let kid = header
         .kid
-        .ok_or_else(|| ProviderError::new("invalid_id_token", "JWT sin kid"))?;
+        .ok_or_else(|| ProviderError::new("invalid_id_token", "JWT is missing kid"))?;
     let jwk = jwks
         .find(&kid)
-        .ok_or_else(|| ProviderError::new("invalid_id_token", "kid desconocido"))?;
+        .ok_or_else(|| ProviderError::new("invalid_id_token", "Unknown kid"))?;
     let key = DecodingKey::from_jwk(jwk)
-        .map_err(|_| ProviderError::new("invalid_id_token", "JWK inválida"))?;
+        .map_err(|_| ProviderError::new("invalid_id_token", "Invalid JWK"))?;
     let mut validation = Validation::new(Algorithm::RS256);
     validation.set_issuer(&[base]);
     validation.set_audience(&[client_id]);
     validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
     validation.leeway = 60;
     let claims = decode::<Claims>(token, &key, &validation)
-        .map_err(|e| ProviderError::new("invalid_id_token", format!("JWT inválido: {e}")))?
+        .map_err(|e| ProviderError::new("invalid_id_token", format!("Invalid JWT: {e}")))?
         .claims;
     if claims.nonce.as_deref() != Some(nonce) || claims.exp <= now() {
         return Err(ProviderError::new(
             "invalid_id_token",
-            "Nonce/expiración inválidos",
+            "Invalid nonce or expiration",
         ));
     }
     if let Value::Array(aud) = &claims.aud
         && !aud.iter().any(|v| v == client_id)
     {
-        return Err(ProviderError::new("invalid_id_token", "Audiencia inválida"));
+        return Err(ProviderError::new("invalid_id_token", "Invalid audience"));
     }
     Ok(claims)
 }
@@ -211,12 +211,12 @@ pub fn logout(store: &dyn CredentialStore) -> Result<()> {
 }
 pub fn access_token(store: &dyn CredentialStore) -> Result<(Session, String)> {
     let mut session: Session = load_json(store, USER)?
-        .ok_or_else(|| ProviderError::new("auth_required", "Iniciá sesión con ChatGPT"))?;
+        .ok_or_else(|| ProviderError::new("auth_required", "Sign in with ChatGPT"))?;
     if !session.oauth.expired() {
         return Ok((session.clone(), session.oauth.access_token));
     }
     let refresh = session.oauth.refresh_token.clone().ok_or_else(|| {
-        ProviderError::new("auth_required", "La sesión expiró; volvé a iniciar sesión")
+        ProviderError::new("auth_required", "Your session expired. Sign in again")
     })?;
     let base = auth_base()?;
     let token = exchange(

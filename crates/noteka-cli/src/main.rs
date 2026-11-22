@@ -10,7 +10,7 @@ use std::{io::Read, path::PathBuf};
 #[command(
     name = "noteka",
     version,
-    about = "Núcleo local de Noteka. Payload JSON por --input o stdin."
+    about = "Noteka local core. Supply JSON via --input or stdin."
 )]
 struct Args {
     #[arg(long, global = true)]
@@ -353,7 +353,7 @@ fn run(args: &Args) -> Response {
             reader.by_ref().take(2_097_153).read_to_end(&mut buffer)?;
         }
         if buffer.len() > 2_097_152 {
-            return Err(CoreError::validation("Entrada excede 2 MiB."));
+            return Err(CoreError::validation("Input exceeds 2 MiB."));
         }
         let input = if buffer.is_empty() {
             json!({})
@@ -400,7 +400,7 @@ fn main() {
             print(
                 noteka_core::error_response(CoreError::new(
                     ErrorCode::ValidationError,
-                    "Argumentos inválidos; consultá noteka --help.",
+                    "Invalid arguments. See noteka --help.",
                 )),
                 structured,
             )

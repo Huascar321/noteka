@@ -24,7 +24,7 @@ fn main() {
     if args.is_empty() {
         println!(
             "{}",
-            json!({"ok":false,"error":{"code":"validation_error","message":"Uso: noteka-auth openai|google <acción>"}})
+            json!({"ok":false,"error":{"code":"validation_error","message":"Usage: noteka-auth openai|google <action>"}})
         );
         std::process::exit(2);
     }
@@ -36,10 +36,10 @@ fn main() {
         ("openai", Some("status")) => openai::status(&store),
         ("openai", Some("logout")) => openai::logout(&store).map(|_| json!({"provider":"chatgpt","state":"sin_sesion"})),
         ("openai", Some("chat")) => {
-            let model = arg(&args, "--model").ok_or_else(|| ProviderError::validation("--model requerido"));
+            let model = arg(&args, "--model").ok_or_else(|| ProviderError::validation("--model is required"));
             match model {
                 Ok(model) => {
-                    let prompt = arg(&args, "--prompt").ok_or_else(|| ProviderError::validation("--prompt requerido"));
+                    let prompt = arg(&args, "--prompt").ok_or_else(|| ProviderError::validation("--prompt is required"));
                     match prompt {
                         Ok(prompt) => {
                             let max = arg(&args, "--max-tokens").and_then(|v| v.parse::<u32>().ok()).unwrap_or(512);
@@ -60,7 +60,7 @@ fn main() {
         ("google", Some("pick")) => google::pick(&store),
         ("google", Some("selected")) => google::selected(&store),
         ("google", Some("preview")) => {
-            let id = arg(&args, "--id").ok_or_else(|| ProviderError::validation("--id requerido"));
+            let id = arg(&args, "--id").ok_or_else(|| ProviderError::validation("--id is required"));
             match id {
                 Ok(id) => google::preview(&store, &id),
                 Err(e) => Err(e),
@@ -72,7 +72,7 @@ fn main() {
             let mut key = String::new();
             match std::io::Read::read_to_string(&mut std::io::stdin(), &mut key) {
                 Ok(_) => api::set_key(&store, &provider, &key).map(|_| json!({"provider":provider,"api_key_configured":true})),
-                Err(e) => Err(ProviderError::new("storage_error", format!("No se pudo leer la key: {e}"))),
+                Err(e) => Err(ProviderError::new("storage_error", format!("Could not read the key: {e}"))),
             }
         }
         ("key", Some("status")) => {
@@ -85,17 +85,17 @@ fn main() {
         }
         ("serve", Some("chatgpt")) => {
             let port = arg(&args, "--port").and_then(|v| v.parse::<u16>().ok()).unwrap_or(11434);
-            if port == 0 { Err(ProviderError::validation("--port inválido")) }
+            if port == 0 { Err(ProviderError::validation("Invalid --port value")) }
             else { proxy::serve(&store, port).map(|_| json!({"state":"detenido"})) }
         }
         ("provider", Some("chat")) => {
-            let provider = arg(&args, "--provider").ok_or_else(|| ProviderError::validation("--provider requerido"));
+            let provider = arg(&args, "--provider").ok_or_else(|| ProviderError::validation("--provider is required"));
             match provider {
                 Ok(provider) => {
-                    let model = arg(&args, "--model").ok_or_else(|| ProviderError::validation("--model requerido"));
+                    let model = arg(&args, "--model").ok_or_else(|| ProviderError::validation("--model is required"));
                     match model {
                         Ok(model) => {
-                            let prompt = arg(&args, "--prompt").ok_or_else(|| ProviderError::validation("--prompt requerido"));
+                            let prompt = arg(&args, "--prompt").ok_or_else(|| ProviderError::validation("--prompt is required"));
                             match prompt {
                                 Ok(prompt) => match provider.as_str() {
                                     "chatgpt" => {
@@ -113,7 +113,7 @@ fn main() {
                                     "gemini" => api::gemini_chat(&store, &model, &prompt).map(|value| {
                                         json!({"provider":"gemini","text":api::gemini_text(&value),"raw":value})
                                     }),
-                                    _ => Err(ProviderError::validation("Proveedor desconocido: usá chatgpt|openai|gemini")),
+                                    _ => Err(ProviderError::validation("Unknown provider. Use chatgpt, openai or gemini")),
                                 },
                                 Err(e) => Err(e),
                             }
@@ -124,7 +124,7 @@ fn main() {
                 Err(e) => Err(e),
             }
         }
-        _ => Err(ProviderError::validation("Uso: noteka-auth openai|google|key|provider <acción>")),
+        _ => Err(ProviderError::validation("Usage: noteka-auth openai|google|key|provider <action>")),
     };
     match result {
         Ok(data) => println!("{}", json!({"ok":true,"data":data})),

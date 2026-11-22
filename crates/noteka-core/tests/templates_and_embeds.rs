@@ -623,7 +623,7 @@ fn export_search_and_complete_backup_do_not_materialize_referenced_records() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|w| w.as_str().unwrap().contains("transitivamente"))
+                .any(|w| w.as_str().unwrap().contains("not included transitively"))
         );
         let body = std::fs::read_to_string(destination.join(if format == "json" {
             "document.json"

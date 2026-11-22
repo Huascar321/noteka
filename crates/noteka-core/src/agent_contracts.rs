@@ -242,7 +242,7 @@ pub enum AgentTraceResult {
 pub(crate) fn agent_invalid(reason: &str) -> crate::error::CoreError {
     let mut e = crate::error::CoreError::new(
         crate::error::ErrorCode::ValidationError,
-        "La solicitud del harness no es válida.",
+        "Invalid harness request.",
     );
     e.details = serde_json::json!({"reason":reason});
     e
@@ -250,7 +250,7 @@ pub(crate) fn agent_invalid(reason: &str) -> crate::error::CoreError {
 pub(crate) fn agent_error(reason: &str) -> crate::error::CoreError {
     let mut e = crate::error::CoreError::new(
         crate::error::ErrorCode::StorageError,
-        "No se pudo completar la operación del harness.",
+        "The harness operation could not be completed.",
     );
     e.details = serde_json::json!({"reason":reason});
     e

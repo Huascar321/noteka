@@ -186,7 +186,7 @@ fn exact_validation_canonical_absence_matches_full_query_and_expires_with_snapsh
     let tx = c.unchecked_transaction().unwrap();
     let v = index::verify(&tx, &b).unwrap();
     assert_eq!(
-        index::canonical_has_match(&tx, "\"ausente\"").unwrap(),
+        index::canonical_has_match(&tx, "\"missing\"").unwrap(),
         Some(false)
     );
     assert_eq!(
@@ -196,7 +196,7 @@ fn exact_validation_canonical_absence_matches_full_query_and_expires_with_snapsh
     index::ensure_expected(&tx, &b, &v.entries).unwrap();
     for query in [
         "evidencia",
-        "ausente",
+        "missing",
         "café Ñ",
         "OR",
         "\"",

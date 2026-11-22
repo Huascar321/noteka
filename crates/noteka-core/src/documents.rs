@@ -11,7 +11,7 @@ use std::{collections::HashSet, fs, path::Path};
 pub(crate) fn validate(d: &Document) -> Result<()> {
     if ![1, 2, 3].contains(&d.schema_version) {
         return Err(CoreError::validation(
-            "Versión de documento editable no admitida.",
+            "Unsupported editable document version.",
         ));
     }
     let mut ids = HashSet::new();
@@ -23,12 +23,12 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
     ) -> Result<()> {
         if b.id.trim().is_empty() || !ids.insert(b.id.clone()) || ids.len() > MAX_BLOCKS {
             return Err(CoreError::validation(
-                "IDs vacíos/duplicados o más de 10.000 bloques.",
+                "Block IDs are empty or duplicated, or the document exceeds 10,000 blocks.",
             ));
         }
         let attrs = b.attrs.as_ref().and_then(Value::as_object);
         if b.attrs.is_some() && attrs.is_none() {
-            return Err(CoreError::validation("attrs debe ser un objeto."));
+            return Err(CoreError::validation("attrs must be an object."));
         }
         if v == 1
             && (!matches!(b.r#type, BlockKind::Paragraph)
@@ -39,7 +39,7 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
                     .any(|t| !t.marks.is_empty() || !matches!(t.r#type, TextKind::Text)))
         {
             return Err(CoreError::validation(
-                "La versión 1 sólo admite párrafos de texto.",
+                "Version 1 supports only text paragraphs.",
             ));
         }
         let allowed: &[&str] = match b.r#type {
@@ -53,7 +53,7 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
             _ => &[],
         };
         if attrs.is_some_and(|a| a.keys().any(|k| !allowed.contains(&k.as_str()))) {
-            return Err(CoreError::validation("Atributo de bloque no soportado."));
+            return Err(CoreError::validation("Unsupported block attribute."));
         }
         let a = b.attrs.clone().unwrap_or(json!({}));
         if matches!(b.r#type, BlockKind::CollectionView)
@@ -65,23 +65,23 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
                 }))
         {
             return Err(CoreError::validation(
-                "Vista incrustada requiere documento v3 e IDs locales válidos.",
+                "An embedded view requires a version 3 document and valid local IDs.",
             ));
         }
         match b.r#type {
             BlockKind::Heading if !a["level"].as_u64().is_some_and(|n| (1..=3).contains(&n)) => {
-                return Err(CoreError::validation("Encabezado requiere level 1–3."));
+                return Err(CoreError::validation("A heading requires a level from 1 to 3."));
             }
             BlockKind::OrderedList
                 if !a["start"]
                     .as_u64()
                     .is_some_and(|n| (1..=1_000_000).contains(&n)) =>
             {
-                return Err(CoreError::validation("Lista requiere start positivo."));
+                return Err(CoreError::validation("The list requires a positive start value."));
             }
             BlockKind::TaskItem if !a["checked"].is_boolean() => {
                 return Err(CoreError::validation(
-                    "Checklist requiere checked booleano.",
+                    "A checklist requires a boolean checked value.",
                 ));
             }
             BlockKind::Image | BlockKind::File
@@ -89,7 +89,7 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
                     .as_str()
                     .is_some_and(|s| uuid::Uuid::parse_str(s).is_ok()) =>
             {
-                return Err(CoreError::validation("Adjunto requiere ID válido."));
+                return Err(CoreError::validation("The attachment requires a valid ID."));
             }
             _ => {}
         }
@@ -98,7 +98,7 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
                 && !x.is_null()
                 && !x.is_string()
             {
-                return Err(CoreError::validation("Atributo textual inválido."));
+                return Err(CoreError::validation("Invalid text attribute."));
             }
         }
         let container = matches!(
@@ -112,11 +112,11 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
         );
         if container && (!b.content.is_empty() || b.children.is_empty()) {
             return Err(CoreError::validation(
-                "Contenedor requiere hijos y no texto inline.",
+                "A container requires children and cannot contain inline text.",
             ));
         }
         if !container && !b.children.is_empty() {
-            return Err(CoreError::validation("Bloque hoja no admite hijos."));
+            return Err(CoreError::validation("A leaf block cannot have children."));
         }
         if matches!(
             b.r#type,
@@ -127,16 +127,16 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
         ) && !b.content.is_empty()
         {
             return Err(CoreError::validation(
-                "Bloque atómico no admite texto inline.",
+                "An atomic block cannot contain inline text.",
             ));
         }
         if matches!(b.r#type, BlockKind::ListItem)
             && !matches!(parent, Some(BlockKind::BulletList | BlockKind::OrderedList))
         {
-            return Err(CoreError::validation("list_item fuera de lista."));
+            return Err(CoreError::validation("list_item outside of a list."));
         }
         if matches!(b.r#type, BlockKind::TaskItem) && !matches!(parent, Some(BlockKind::TaskList)) {
-            return Err(CoreError::validation("task_item fuera de checklist."));
+            return Err(CoreError::validation("task_item outside of a checklist."));
         }
         if matches!(b.r#type, BlockKind::ListItem | BlockKind::TaskItem)
             && !b
@@ -145,27 +145,27 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
                 .is_some_and(|c| matches!(c.r#type, BlockKind::Paragraph))
         {
             return Err(CoreError::validation(
-                "Item de lista requiere un primer párrafo.",
+                "A list item must start with a paragraph.",
             ));
         }
         for t in &b.content {
             if matches!(t.r#type, TextKind::HardBreak)
                 && (!t.text.is_empty() || !t.marks.is_empty())
             {
-                return Err(CoreError::validation("Salto de línea inválido."));
+                return Err(CoreError::validation("Invalid line break."));
             }
             let mut marks = HashSet::new();
             for m in &t.marks {
                 if !marks.insert(&m.r#type) {
-                    return Err(CoreError::validation("Marca duplicada."));
+                    return Err(CoreError::validation("Duplicate mark."));
                 }
                 match m.r#type {
                     MarkKind::Link if !m.href.as_ref().is_some_and(|s| safe_link(s)) => {
-                        return Err(CoreError::validation("Enlace no seguro."));
+                        return Err(CoreError::validation("Unsafe link."));
                     }
                     MarkKind::Link => {}
                     _ if m.href.is_some() => {
-                        return Err(CoreError::validation("href sólo corresponde a link."));
+                        return Err(CoreError::validation("href applies only to links."));
                     }
                     _ => {}
                 }
@@ -174,12 +174,12 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
                 && (!t.marks.is_empty() || !matches!(t.r#type, TextKind::Text))
             {
                 return Err(CoreError::validation(
-                    "Código sólo admite texto sin marcas.",
+                    "Code blocks accept only unformatted text.",
                 ));
             }
             if t.marks.iter().any(|m| matches!(m.r#type, MarkKind::Code)) && t.marks.len() > 1 {
                 return Err(CoreError::validation(
-                    "La marca code no se combina con otras marcas.",
+                    "The code mark cannot be combined with other marks.",
                 ));
             }
         }
@@ -189,7 +189,7 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
                 || matches!(b.r#type, BlockKind::TaskList)
                     && !matches!(child.r#type, BlockKind::TaskItem)
             {
-                return Err(CoreError::validation("Hijo incompatible con lista."));
+                return Err(CoreError::validation("This child is incompatible with the list."));
             }
             walk(child, v, ids, Some(&b.r#type))?;
         }
@@ -245,7 +245,7 @@ pub(crate) fn validate_references(conn: &Connection, root: &Path, d: &Value) -> 
                 })?;
             if owner != c {
                 return Err(CoreError::validation(
-                    "Vista incrustada pertenece a otra colección.",
+                    "The embedded view belongs to another collection.",
                 ));
             }
         }
@@ -254,7 +254,7 @@ pub(crate) fn validate_references(conn: &Connection, root: &Path, d: &Value) -> 
             let a = crate::attachments::metadata(conn, id)?;
             if !["image/png", "image/jpeg", "image/gif", "image/webp"].contains(&a.mime.as_str()) {
                 return Err(CoreError::validation(
-                    "El bloque imagen requiere un original de imagen admitida.",
+                    "An image block requires a supported original image.",
                 ));
             }
         }
@@ -362,11 +362,11 @@ fn markdown(b: &Block) -> String {
         ),
         BlockKind::File => format!(
             "[{}](attachments/{})",
-            a["name"].as_str().unwrap_or("archivo"),
+            a["name"].as_str().unwrap_or("file"),
             a["attachment_id"].as_str().unwrap_or("")
         ),
         BlockKind::CollectionView => format!(
-            "[Vista local: colección {} · vista {} — registros no incluidos; usá backup del workspace]",
+            "[Local view: collection {} · view {} — records omitted. Use a workspace backup to include them.]",
             a["collection_id"].as_str().unwrap_or(""),
             a["view_id"].as_str().unwrap_or("")
         ),
@@ -380,7 +380,7 @@ impl Workspace {
         let d = entity
             .document
             .as_ref()
-            .ok_or_else(|| CoreError::validation("La entidad no tiene documento."))?;
+            .ok_or_else(|| CoreError::validation("The entity has no document."))?;
         let mut stmt=tx.prepare("SELECT id,source_id,target_id,kind FROM relations WHERE source_id=?1 OR target_id=?1 ORDER BY id")?;
         let relations=stmt.query_map([&input.id],|r|Ok(json!({"id":r.get::<_,String>(0)?,"source_id":r.get::<_,String>(1)?,"target_id":r.get::<_,String>(2)?,"kind":r.get::<_,String>(3)?})))?.collect::<std::result::Result<Vec<_>,_>>()?;
         let mut warnings = vec![];
@@ -390,7 +390,7 @@ impl Workspace {
                 || v.as_array().is_some_and(|a| a.iter().any(has_view))
         }
         if has_view(d) {
-            warnings.push("Referencias a vistas conservadas, pero sus colecciones/esquemas/registros no se incluyen transitivamente. Usá un backup completo del workspace para transportarlos.".into());
+            warnings.push("View references are preserved. Referenced collections, schemas and records are not included transitively. Use a full workspace backup to transfer them.".into());
         }
         let body = match input.format {
             ExportFormat::Json => serde_json::to_string_pretty(d)?,
@@ -398,10 +398,10 @@ impl Workspace {
                 if !entity.document_editable {
                     return Err(CoreError::new(
                         ErrorCode::UnsupportedDocumentFormat,
-                        "Exportá JSON para recuperar este formato.",
+                        "Export JSON to recover this format.",
                     ));
                 }
-                warnings.push("Markdown no conserva IDs, marcas/metadatos completos ni referencias de relaciones; usá JSON para una exportación fiel.".into());
+                warnings.push("Markdown omits IDs, some marks and metadata, and relation references. Use JSON for a complete export.".into());
                 let doc: Document = serde_json::from_value(d.clone())?;
                 format!(
                     "# {}\n\n{}\n",

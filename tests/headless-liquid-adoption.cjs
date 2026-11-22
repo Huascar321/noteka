@@ -170,7 +170,7 @@ async (page) => {
   assert((await control('get',{id:project.id})).payload.state === 'doing', 'Move Cancel preserves project');
   await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
   assert(await trigger.evaluate(el => document.activeElement === el), 'Move Escape restores trigger focus');
-  await page.keyboard.press('Enter'); await dialog.getByLabel('Estado destino').selectOption('planned'); await dialog.getByRole('button',{name:'Move',exact:true}).click();
+  await page.keyboard.press('Enter'); await dialog.getByLabel('Destination status').selectOption('planned'); await dialog.getByRole('button',{name:'Move',exact:true}).click();
   await page.waitForFunction(() => !document.querySelector('.project-move-dialog'));
   assert((await control('get',{id:project.id})).payload.state === 'planned', 'Move persists destination');
   stage = 'peek menus and guard';

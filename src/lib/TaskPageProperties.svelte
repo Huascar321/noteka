@@ -57,7 +57,7 @@
 <fieldset class="task-page-properties" disabled={disabled}>
   <legend class="sr-only">Task properties</legend>
   <label class="task-status-property"><span class="task-property-label"><AppIcon name="circle" size={14} />Status</span>
-    <span class="task-status-control" data-state={taskState}><span class="task-status-dot" aria-hidden="true"></span><select aria-label="Task status" value={taskState} onchange={(event) => set('state', event.currentTarget.value)}>{#if !['todo','doing','done'].includes(taskState)}<option value={taskState} disabled>Estado no reconocido</option>{/if}<option value="todo">To Do</option><option value="doing">Doing</option><option value="done">Done</option></select></span>
+    <span class="task-status-control" data-state={taskState}><span class="task-status-dot" aria-hidden="true"></span><select aria-label="Task status" value={taskState} onchange={(event) => set('state', event.currentTarget.value)}>{#if !['todo','doing','done'].includes(taskState)}<option value={taskState} disabled>Unknown status</option>{/if}<option value="todo">To Do</option><option value="doing">Doing</option><option value="done">Done</option></select></span>
   </label>
   <div class="task-project-property" role="group" aria-label="Task project">
     <span class="task-property-label"><AppIcon name="arrow-up-right" size={14} />Project</span>

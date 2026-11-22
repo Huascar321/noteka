@@ -268,7 +268,7 @@ fn release_pdfkit_search_resources() {
             "query-native",
             json!({"query":"notekapdfkit","extractor":"pdfkit_text","limit":64}),
         ),
-        ("query-zero", json!({"query":"ausente","limit":64})),
+        ("query-zero", json!({"query":"missing","limit":64})),
         (
             "query-page",
             json!({"query":"notekapdfkit","extractor":"pdfkit_text","limit":1}),

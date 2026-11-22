@@ -14,7 +14,7 @@ const MAX_REQUEST_BYTES: usize = 8 * 1024 * 1024;
 fn fail(reason: &str) -> CoreError {
     let mut e = CoreError::new(
         ErrorCode::StorageError,
-        "El runtime local no respondió con un contrato HTTP válido.",
+        "The local runtime returned an invalid HTTP response.",
     );
     e.details = serde_json::json!({"reason":reason});
     e

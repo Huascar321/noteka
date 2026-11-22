@@ -37,7 +37,7 @@ fn scalar(p: &Property) -> Calc<CalculationType> {
             .spec
             .calculation_type
             .clone()
-            .ok_or_else(|| fail("type_error", "Calculada sin tipo reconocido."))?,
+            .ok_or_else(|| fail("type_error", "Calculated property has an unrecognized type."))?,
         Number => typ(ScalarKind::Number, None),
         Decimal | Money => typ(ScalarKind::Decimal, p.spec.currency.clone()),
         Checkbox => typ(ScalarKind::Boolean, None),
@@ -47,7 +47,7 @@ fn scalar(p: &Property) -> Calc<CalculationType> {
         _ => {
             return Err(fail(
                 "type_error",
-                "Este AST no admite listas/rangos como escalares.",
+                "This AST does not accept lists or ranges as scalar values.",
             ));
         }
     })
@@ -67,17 +67,17 @@ pub(crate) fn validate_scalar(t: &CalculationType, v: &Value) -> Calc<()> {
     } else {
         Err(fail(
             "invalid_value",
-            "El valor fuente no corresponde al tipo calculado.",
+            "The source value does not match the calculated type.",
         ))
     }
 }
 fn prop(conn: &Connection, id: &str, c: Option<&str>) -> Calc<Property> {
     let p = db::property(conn, id)
-        .map_err(|_| fail("missing_reference", "Propiedad ausente o no reconocida."))?;
+        .map_err(|_| fail("missing_reference", "Missing or unrecognized property."))?;
     if c.is_some_and(|c| c != p.collection_id) {
         return Err(fail(
             "missing_reference",
-            "Propiedad ajena a la colección de evaluación.",
+            "The property does not belong to the collection being evaluated.",
         ));
     }
     Ok(p)
@@ -85,18 +85,18 @@ fn prop(conn: &Connection, id: &str, c: Option<&str>) -> Calc<Property> {
 fn relation(conn: &Connection, id: &str, c: &str, inverse: bool) -> Calc<(Property, String)> {
     let p = prop(conn, id, None)?;
     if p.spec.kind != PropertyKind::Relation {
-        return Err(fail("type_error", "Se requiere una propiedad relation."));
+        return Err(fail("type_error", "A relation property is required."));
     }
     let target = p
         .spec
         .target_collection_id
         .clone()
-        .ok_or_else(|| fail("missing_reference", "Relación sin destino."))?;
+        .ok_or_else(|| fail("missing_reference", "The relation is missing a target."))?;
     let other = if inverse {
         if target != c {
             return Err(fail(
                 "missing_reference",
-                "Inversa no apunta a esta colección.",
+                "The inverse relation does not point to this collection.",
             ));
         }
         p.collection_id.clone()
@@ -104,7 +104,7 @@ fn relation(conn: &Connection, id: &str, c: &str, inverse: bool) -> Calc<(Proper
         if p.collection_id != c {
             return Err(fail(
                 "missing_reference",
-                "Relación ajena a esta colección.",
+                "The relation belongs to another collection.",
             ));
         }
         target
@@ -121,13 +121,13 @@ fn infer(
 ) -> Calc<CalculationType> {
     *nodes += 1;
     if depth > 32 || *nodes > 256 {
-        return Err(fail("complexity_limit", "AST supera 32 niveles/256 nodos."));
+        return Err(fail("complexity_limit", "The AST exceeds 32 levels or 256 nodes."));
     }
     use Expression::*;
     match e {
         Number { value } => {
             if !value.is_finite() {
-                return Err(fail("invalid_value", "Literal number no finito."));
+                return Err(fail("invalid_value", "Number literals must be finite."));
             }
             Ok(typ(ScalarKind::Number, None))
         }
@@ -137,14 +137,14 @@ fn infer(
                 .as_ref()
                 .is_some_and(|s| s.len() != 3 || !s.bytes().all(|b| b.is_ascii_uppercase()))
             {
-                return Err(fail("type_error", "Moneda debe tener tres mayúsculas."));
+                return Err(fail("type_error", "Currency must consist of three uppercase letters."));
             }
             Ok(typ(ScalarKind::Decimal, currency.clone()))
         }
         Boolean { .. } => Ok(typ(ScalarKind::Boolean, None)),
         Text { value } => {
             if value.len() > 16_384 {
-                return Err(fail("complexity_limit", "Texto literal excesivo."));
+                return Err(fail("complexity_limit", "Text literal exceeds the limit."));
             }
             Ok(typ(ScalarKind::Text, None))
         }
@@ -155,7 +155,7 @@ fn infer(
         Not { value } => {
             let t = infer(conn, c, value, depth + 1, nodes, deps)?;
             if t.kind != ScalarKind::Boolean {
-                return Err(fail("type_error", "not requiere boolean."));
+                return Err(fail("type_error", "not requires a boolean."));
             }
             Ok(t)
         }
@@ -170,7 +170,7 @@ fn infer(
             if cond.kind != ScalarKind::Boolean || a != b {
                 return Err(fail(
                     "type_error",
-                    "if exige condición boolean y ramas del mismo tipo/moneda.",
+                    "if requires a boolean condition and branches with the same type and currency.",
                 ));
             }
             Ok(a)
@@ -196,18 +196,18 @@ fn infer(
                 if property_id.is_some() {
                     return Err(fail(
                         "type_error",
-                        "count cuenta relaciones y no lleva property_id.",
+                        "count counts relations and does not take property_id.",
                     ));
                 }
                 return Ok(typ(ScalarKind::Number, None));
             }
             let id = property_id
                 .as_deref()
-                .ok_or_else(|| fail("missing_reference", "Rollup requiere propiedad fuente."))?;
+                .ok_or_else(|| fail("missing_reference", "A rollup requires a source property."))?;
             deps.insert(id.into());
             let t = scalar(&prop(conn, id, Some(&other))?)?;
             if !matches!(t.kind, ScalarKind::Number | ScalarKind::Decimal) {
-                return Err(fail("type_error", "Agregación requiere number o decimal."));
+                return Err(fail("type_error", "Aggregation requires a number or decimal."));
             }
             Ok(t)
         }
@@ -218,7 +218,7 @@ fn infer(
             scale,
         } => {
             if *scale > 9 {
-                return Err(fail("precision_loss", "Unidad mínima admite scale 0–9."));
+                return Err(fail("precision_loss", "The smallest unit supports a scale from 0 to 9."));
             }
             let (_, other) = relation(conn, relation_id, c, false)?;
             let t = scalar(&prop(conn, cost_id, Some(&other))?)?;
@@ -226,7 +226,7 @@ fn infer(
             if t.kind != ScalarKind::Decimal || w.kind != ScalarKind::Number {
                 return Err(fail(
                     "type_error",
-                    "allocate exige costo decimal/money y peso number.",
+                    "allocate requires a decimal or money cost and a number weight.",
                 ));
             }
             deps.extend([relation_id.clone(), cost_id.clone(), weight_id.clone()]);
@@ -236,7 +236,7 @@ fn infer(
 }
 fn binary_type(op: &BinaryOp, a: &CalculationType, b: &CalculationType) -> Calc<CalculationType> {
     use BinaryOp::*;
-    let invalid = || fail("type_error", "Operandos/tipos/monedas incompatibles.");
+    let invalid = || fail("type_error", "Incompatible operands, types or currencies.");
     match op {
         And | Or => {
             if a.kind == ScalarKind::Boolean && a == b {
@@ -290,7 +290,7 @@ pub(crate) fn definitions(conn: &Connection, c: &str) -> Result<BTreeMap<String,
                 serde_json::from_str(&s).map_err(|_| {
                     CoreError::new(
                         ErrorCode::StorageError,
-                        "Definición calculada desconocida; no se convirtió.",
+                        "Unrecognized calculated definition. It was preserved without conversion.",
                     )
                 })?,
             ))
@@ -313,11 +313,11 @@ fn graph(conn: &Connection) -> Calc<()> {
     let mut edges = HashMap::new();
     for (id, c, s) in rows {
         let e: Expression = serde_json::from_str(&s)
-            .map_err(|_| fail("invalid_syntax", "Definición almacenada no reconocida."))?;
+            .map_err(|_| fail("invalid_syntax", "Unrecognized stored definition."))?;
         let mut deps = HashSet::new();
         let inferred = infer(conn, &c, &e, 0, &mut 0, &mut deps)?;
         if scalar(&prop(conn, &id, Some(&c))?)? != inferred {
-            return Err(fail("type_error", "Metadata calculada difiere de su AST."));
+            return Err(fail("type_error", "Calculated metadata differs from its AST."));
         }
         edges.insert(id, deps);
     }
@@ -329,16 +329,16 @@ fn graph(conn: &Connection) -> Calc<()> {
         depth: u32,
     ) -> Calc<u32> {
         if depth > 128 {
-            return Err(fail("complexity_limit", "Grafo supera 128 niveles."));
+            return Err(fail("complexity_limit", "The graph exceeds 128 levels."));
         }
         if let Some(height) = heights.get(id) {
             if depth + height > 128 {
-                return Err(fail("complexity_limit", "Grafo supera 128 niveles."));
+                return Err(fail("complexity_limit", "The graph exceeds 128 levels."));
             }
             return Ok(*height);
         }
         if !active.insert(id.into()) {
-            return Err(fail("cycle", "Dependencia calculada cíclica."));
+            return Err(fail("cycle", "Circular calculated dependency."));
         }
         let mut height = 0;
         if let Some(deps) = edges.get(id) {
@@ -375,7 +375,7 @@ pub(crate) fn set_in_transaction(
             || p.spec.name != name
         {
             return Err(CoreError::validation(
-                "Actualizar cálculo conserva nombre y tipo de propiedad.",
+                "Updating a calculation must preserve the property name and type.",
             ));
         }
         // Un AST desconocido jamás se reemplaza para hacerlo legible.
@@ -387,12 +387,12 @@ pub(crate) fn set_in_transaction(
         serde_json::from_str::<Expression>(&raw).map_err(|_| {
             core_error(fail(
                 "invalid_syntax",
-                "AST original desconocido; se conservó.",
+                "The original AST is unrecognized and has been preserved.",
             ))
         })?;
     } else if existing.len() >= 128 || existing.iter().any(|p| p.spec.name == name) {
         return Err(CoreError::validation(
-            "Nombre existente o límite de propiedades.",
+            "The name is already in use or the property limit has been reached.",
         ));
     }
     let t =
@@ -403,7 +403,7 @@ pub(crate) fn set_in_transaction(
     {
         return Err(core_error(fail(
             "type_error",
-            "No se cambia el tipo/moneda de una calculada existente.",
+            "An existing calculated property's type and currency cannot be changed.",
         )));
     }
     let key = match input.property_id {
@@ -437,7 +437,7 @@ pub(crate) fn set_in_transaction(
     let rev = c
         .revision
         .checked_add(1)
-        .ok_or_else(|| CoreError::validation("Límite de revisión."))?;
+        .ok_or_else(|| CoreError::validation("Revision limit reached."))?;
     tx.execute(
         "UPDATE collections SET revision=?2 WHERE id=?1",
         params![c.id, rev],
@@ -460,13 +460,13 @@ impl Workspace {
 fn dec(v: &Value) -> Calc<i128> {
     db::decimal(
         v.as_str()
-            .ok_or_else(|| fail("invalid_value", "Se esperaba decimal string."))?,
+            .ok_or_else(|| fail("invalid_value", "Expected a decimal string."))?,
     )
     .map_err(storage)
 }
 fn exact_div(a: i128, b: i128) -> Calc<i128> {
     if b == 0 {
-        return Err(fail("division_by_zero", "Divisor cero."));
+        return Err(fail("division_by_zero", "Division by zero."));
     }
     if a.checked_rem(b)
         .ok_or_else(|| fail("overflow", "Overflow decimal."))?
@@ -474,7 +474,7 @@ fn exact_div(a: i128, b: i128) -> Calc<i128> {
     {
         return Err(fail(
             "precision_loss",
-            "Resultado no representable con escala nueve; no se redondeó.",
+            "The result cannot be represented with nine decimal places. No rounding was applied.",
         ));
     }
     a.checked_div(b)
@@ -482,7 +482,7 @@ fn exact_div(a: i128, b: i128) -> Calc<i128> {
 }
 fn scaled_ratio(mut a: i128, mut b: i128, mut denominator: i128) -> Calc<i128> {
     if denominator == 0 {
-        return Err(fail("division_by_zero", "Divisor cero."));
+        return Err(fail("division_by_zero", "Division by zero."));
     }
     fn gcd(mut a: i128, mut b: i128) -> i128 {
         while b != 0 {
@@ -511,7 +511,7 @@ fn scaled_ratio(mut a: i128, mut b: i128, mut denominator: i128) -> Calc<i128> {
     if denominator.abs() != 1 {
         return Err(fail(
             "precision_loss",
-            "Resultado no representable con escala nueve.",
+            "The result cannot be represented with nine decimal places.",
         ));
     }
     a.checked_mul(b)
@@ -522,7 +522,7 @@ fn decimal_json(n: i128) -> Calc<Value> {
     let negative = n < 0;
     let abs = n
         .checked_abs()
-        .ok_or_else(|| fail("overflow", "Decimal fuera de rango."))?;
+        .ok_or_else(|| fail("overflow", "Decimal out of range."))?;
     let whole = abs / UNIT;
     let fraction = format!("{:09}", abs % UNIT);
     let fraction = fraction.trim_end_matches('0');
@@ -534,7 +534,7 @@ fn decimal_json(n: i128) -> Calc<Value> {
         fraction
     );
     db::decimal(&s)
-        .map_err(|_| fail("overflow", "Resultado excede precisión decimal soportada."))?;
+        .map_err(|_| fail("overflow", "The result exceeds the supported decimal precision."))?;
     Ok(json!(s))
 }
 fn numeric(op: &BinaryOp, a: &Value, b: &Value, t: &CalculationType) -> Calc<Value> {
@@ -555,23 +555,23 @@ fn numeric(op: &BinaryOp, a: &Value, b: &Value, t: &CalculationType) -> Calc<Val
                 Mul => x * y,
                 Div => {
                     if y == 0. {
-                        return Err(fail("division_by_zero", "Divisor cero."));
+                        return Err(fail("division_by_zero", "Division by zero."));
                     }
                     x / y
                 }
                 Eq => return Ok(json!(x == y)),
                 Lt => return Ok(json!(x < y)),
-                _ => return Err(fail("type_error", "Operador no numérico.")),
+                _ => return Err(fail("type_error", "The operator requires a number.")),
             };
             if !n.is_finite() {
-                return Err(fail("overflow", "Número no finito."));
+                return Err(fail("overflow", "Number must be finite."));
             }
             Ok(json!(n))
         }
         ScalarKind::Decimal => {
             let x = dec(a)?;
             let y = dec(b)?;
-            let overflow = || fail("overflow", "Overflow decimal intermedio.");
+            let overflow = || fail("overflow", "Intermediate decimal overflow.");
             let n = match op {
                 Add => x.checked_add(y).ok_or_else(overflow)?,
                 Sub => x.checked_sub(y).ok_or_else(overflow)?,
@@ -579,7 +579,7 @@ fn numeric(op: &BinaryOp, a: &Value, b: &Value, t: &CalculationType) -> Calc<Val
                 Div => scaled_ratio(x, UNIT, y)?,
                 Eq => return Ok(json!(x == y)),
                 Lt => return Ok(json!(x < y)),
-                _ => return Err(fail("type_error", "Operador no decimal.")),
+                _ => return Err(fail("type_error", "The operator requires a decimal.")),
             };
             decimal_json(n)
         }
@@ -590,7 +590,7 @@ fn numeric(op: &BinaryOp, a: &Value, b: &Value, t: &CalculationType) -> Calc<Val
             } else {
                 !a.as_bool().unwrap() && b.as_bool().unwrap()
             })),
-            _ => Err(fail("type_error", "Operador incompatible con escalar.")),
+            _ => Err(fail("type_error", "The operator is incompatible with the scalar type.")),
         },
     }
 }
@@ -617,7 +617,7 @@ impl<'a> Evaluator<'a> {
         if self.steps > 1_000_000 {
             return Err(fail(
                 "complexity_limit",
-                "Evaluación supera un millón de pasos.",
+                "Evaluation exceeds one million steps.",
             ));
         }
         Ok(())
@@ -648,11 +648,11 @@ impl<'a> Evaluator<'a> {
         if self.active.len() > 128 {
             return Err(fail(
                 "complexity_limit",
-                "Dependencias exceden profundidad.",
+                "Dependencies exceed the depth limit.",
             ));
         }
         if !self.active.insert(key.clone()) {
-            return Err(fail("cycle", "Ciclo de evaluación."));
+            return Err(fail("cycle", "Evaluation cycle detected."));
         }
         let result = self.read_value(e, id);
         self.active.remove(&key);
@@ -662,7 +662,7 @@ impl<'a> Evaluator<'a> {
     fn read_value(&mut self, e: &str, id: &str) -> Calc<Value> {
         let p = prop(self.conn, id, None)?;
         db::member(self.conn, &p.collection_id, e)
-            .map_err(|_| fail("missing_reference", "Fuente no pertenece a colección."))?;
+            .map_err(|_| fail("missing_reference", "The source does not belong to the collection."))?;
         let t = scalar(&p)?;
         let v = if matches!(p.spec.kind, PropertyKind::Formula | PropertyKind::Rollup) {
             let s: String = self
@@ -674,7 +674,7 @@ impl<'a> Evaluator<'a> {
                 )
                 .map_err(storage)?;
             let expr: Expression = serde_json::from_str(&s)
-                .map_err(|_| fail("invalid_syntax", "AST almacenado no reconocido."))?;
+                .map_err(|_| fail("invalid_syntax", "Unrecognized stored AST."))?;
             let inferred = infer(
                 self.conn,
                 &p.collection_id,
@@ -686,7 +686,7 @@ impl<'a> Evaluator<'a> {
             if inferred != t {
                 return Err(fail(
                     "type_error",
-                    "Tipo/moneda almacenados no corresponden al AST.",
+                    "The stored type or currency does not match the AST.",
                 ));
             }
             self.eval(e, &p.collection_id, &expr, 0)?
@@ -722,7 +722,7 @@ impl<'a> Evaluator<'a> {
                 .collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(storage)?;
             if ids.len() > 10_000 {
-                return Err(fail("complexity_limit", "Inversa supera 10.000 registros."));
+                return Err(fail("complexity_limit", "The inverse relation exceeds 10,000 records."));
             }
             for id_source in &ids {
                 self.related(id_source, &other, id, false)?;
@@ -745,21 +745,21 @@ impl<'a> Evaluator<'a> {
                 .unwrap_or(json!([]));
             let array = v
                 .as_array()
-                .ok_or_else(|| fail("invalid_value", "Relación no es array."))?;
+                .ok_or_else(|| fail("invalid_value", "The relation must be an array."))?;
             if array.len() > 100 {
-                return Err(fail("complexity_limit", "Relación supera 100 IDs."));
+                return Err(fail("complexity_limit", "A relation supports up to 100 IDs."));
             }
             let mut ids = vec![];
             for value in array {
                 self.step()?;
                 let id = value
                     .as_str()
-                    .ok_or_else(|| fail("invalid_value", "Relación con ID no textual."))?;
+                    .ok_or_else(|| fail("invalid_value", "The relation ID must be text."))?;
                 if ids.iter().any(|s| s == id) {
-                    return Err(fail("invalid_value", "Relación duplicada."));
+                    return Err(fail("invalid_value", "Duplicate relation."));
                 }
                 db::member(self.conn, &other, id)
-                    .map_err(|_| fail("missing_reference", "Destino no pertenece a colección."))?;
+                    .map_err(|_| fail("missing_reference", "The target does not belong to the collection."))?;
                 ids.push(id.into());
             }
             Ok(ids)
@@ -768,7 +768,7 @@ impl<'a> Evaluator<'a> {
     fn eval(&mut self, e: &str, c: &str, expr: &Expression, depth: u32) -> Calc<Value> {
         self.step()?;
         if depth > 32 {
-            return Err(fail("complexity_limit", "AST excede profundidad."));
+            return Err(fail("complexity_limit", "The AST exceeds the depth limit."));
         }
         use Expression::*;
         match expr {
@@ -804,7 +804,7 @@ impl<'a> Evaluator<'a> {
                     }
                     let x = a
                         .as_bool()
-                        .ok_or_else(|| fail("type_error", "Booleano requerido."))?;
+                        .ok_or_else(|| fail("type_error", "A boolean is required."))?;
                     if (matches!(operator, BinaryOp::And) && !x)
                         || (matches!(operator, BinaryOp::Or) && x)
                     {
@@ -828,7 +828,7 @@ impl<'a> Evaluator<'a> {
                 }
                 let id = property_id
                     .as_deref()
-                    .ok_or_else(|| fail("missing_reference", "Rollup sin propiedad."))?;
+                    .ok_or_else(|| fail("missing_reference", "The rollup is missing its property."))?;
                 let t = scalar(&prop(self.conn, id, None)?)?;
                 let mut values = vec![];
                 for id_entity in ids {
@@ -900,7 +900,7 @@ impl<'a> Evaluator<'a> {
         if targets.len() != 1 {
             return Err(fail(
                 "invalid_value",
-                "Reparto exige exactamente un destino.",
+                "An allocation requires exactly one target.",
             ));
         }
         let target = &targets[0];
@@ -917,7 +917,7 @@ impl<'a> Evaluator<'a> {
             if cost < 0 {
                 return Err(fail(
                     "invalid_value",
-                    "Costo negativo no admitido en reparto.",
+                    "Allocation does not support negative costs.",
                 ));
             }
             let minor = exact_div(cost, unit)?;
@@ -930,7 +930,7 @@ impl<'a> Evaluator<'a> {
                 if links.len() != 1 {
                     return Err(fail(
                         "invalid_value",
-                        "Un participante tiene más de un destino.",
+                        "A participant has more than one target.",
                     ));
                 }
                 let v = self.value(&id, weight_id)?;
@@ -940,14 +940,14 @@ impl<'a> Evaluator<'a> {
                     .ok_or_else(|| {
                         fail(
                             "invalid_value",
-                            "Peso debe ser entero positivo hasta 1.000.000.",
+                            "Weight must be an integer between 1 and 1,000,000.",
                         )
                     })? as i128;
                 total += w;
                 weights.push((id, w));
             }
             if total == 0 {
-                return Err(fail("division_by_zero", "Suma de pesos cero."));
+                return Err(fail("division_by_zero", "The weights sum to zero."));
             }
             let mut shares = BTreeMap::new();
             let mut remainders = vec![];
@@ -955,7 +955,7 @@ impl<'a> Evaluator<'a> {
             for (id, w) in weights {
                 let n = minor
                     .checked_mul(w)
-                    .ok_or_else(|| fail("overflow", "Overflow de reparto."))?;
+                    .ok_or_else(|| fail("overflow", "Allocation overflow."))?;
                 let base = n / total;
                 assigned += base;
                 shares.insert(id.clone(), base);
@@ -968,14 +968,14 @@ impl<'a> Evaluator<'a> {
             for v in shares.values_mut() {
                 *v = v
                     .checked_mul(unit)
-                    .ok_or_else(|| fail("overflow", "Overflow de unidad monetaria."))?;
+                    .ok_or_else(|| fail("overflow", "Currency unit overflow."))?;
             }
             self.allocations.insert(key.clone(), shares);
         }
         decimal_json(
             *self.allocations[&key]
                 .get(e)
-                .ok_or_else(|| fail("missing_reference", "Miembro no figura en reparto."))?,
+                .ok_or_else(|| fail("missing_reference", "The member is missing from the allocation."))?,
         )
     }
 }

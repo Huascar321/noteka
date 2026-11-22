@@ -414,7 +414,7 @@ fn release_pdf_ocr_search_resources() {
             "query-native",
             json!({"query":"noteka","extractor":"pdf_ocr","limit":64}),
         ),
-        ("query-zero", json!({"query":"ausente","limit":64})),
+        ("query-zero", json!({"query":"missing","limit":64})),
         (
             "query-page",
             json!({"query":"noteka","extractor":"pdf_ocr","limit":1}),

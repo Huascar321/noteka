@@ -8,7 +8,7 @@ Nav con Tasks/Notes/Projects y New Tag. La página comienza en Recent, con diez
 filas por lectura; Load more acumula identidades únicas hasta agotar el cursor.
 Las filas usan iconos locales, última nota navegable y clasificación disponibles.
 
-Las cinco pestañas son Recent, Fav., A-Z, Types y Table. Las primeras cuatro
+Las cinco pestañas son Types, Recent, Fav., A-Z y Table. Las primeras cuatro
 conservan las consultas, filtros, actividad y límites Rust descritos en
 [Tags](tags-reference.md). Table presenta Tag, Last Note y Type en una tabla
 semántica con el orden de `tags_alphabetical`, sin una consulta pública nueva.

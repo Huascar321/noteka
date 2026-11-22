@@ -44,7 +44,7 @@ struct Edge {
 }
 fn exceeded(name: &str, maximum: usize) -> CoreError {
     let mut e = CoreError::validation(
-        "Consulta Home excede el límite; acotá el conjunto antes de consultar.",
+        "The Home query exceeds the limit. Narrow the selection before trying again.",
     );
     e.details = serde_json::json!({"limit":name,"maximum":maximum});
     e
@@ -245,7 +245,7 @@ fn read_row(r: &Row<'_>, day: &str, tz: chrono_tz::Tz) -> rusqlite::Result<ReadR
                     .as_ref()
                     .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
                     .map(|d| {
-                        (civil_date(day).expect("día validado") - d.with_timezone(&tz).date_naive())
+                        (civil_date(day).expect("validated date") - d.with_timezone(&tz).date_naive())
                             .num_days()
                     });
             }
@@ -264,7 +264,7 @@ fn read_row(r: &Row<'_>, day: &str, tz: chrono_tz::Tz) -> rusqlite::Result<ReadR
                     .source
                     .as_ref()
                     .is_none_or(|s| s.collection == "People" && !s.archived);
-                let day = civil_date(day).expect("día validado");
+                let day = civil_date(day).expect("validated date");
                 meta.birthday_occurrence = fields
                     .birthday
                     .as_deref()
@@ -301,7 +301,7 @@ fn read_row(r: &Row<'_>, day: &str, tz: chrono_tz::Tz) -> rusqlite::Result<ReadR
     meta.updated_days_ago = DateTime::parse_from_rfc3339(&entity.updated_at)
         .ok()
         .map(|d| {
-            (civil_date(day).expect("día validado") - d.with_timezone(&tz).date_naive()).num_days()
+            (civil_date(day).expect("validated date") - d.with_timezone(&tz).date_naive()).num_days()
         });
     if meta.updated_days_ago.is_none() {
         meta.issues.push("updated_at".into());
@@ -690,7 +690,7 @@ impl Workspace {
         }
         if input.goal_id.is_some() {
             return Err(CoreError::validation(
-                "goal_id sólo se admite en milestones_all.",
+                "goal_id is supported only in milestones_all.",
             ));
         }
         self.home_read(input, |_| Ok(()))
@@ -703,7 +703,7 @@ impl Workspace {
         let limit = input.limit.unwrap_or(50);
         if !(1..=100).contains(&limit) {
             return Err(CoreError::validation(
-                "Home limit debe estar entre 1 y 100.",
+                "The Home limit must be between 1 and 100.",
             ));
         }
         let tx = self.conn.unchecked_transaction()?;
@@ -714,7 +714,7 @@ impl Workspace {
         after_snapshot(&tx)?;
         let tz: chrono_tz::Tz = timezone
             .parse()
-            .map_err(|_| CoreError::validation("Zona de workspace inválida."))?;
+            .map_err(|_| CoreError::validation("Invalid workspace time zone."))?;
         let scope = format!(
             "{workspace_id}:{:x}",
             Sha256::digest(
@@ -728,7 +728,7 @@ impl Workspace {
             .as_ref()
             .map(|s| {
                 if s.len() > 2048 {
-                    return Err(CoreError::validation("Cursor Home excede 2 KiB."));
+                    return Err(CoreError::validation("The Home cursor exceeds 2 KiB."));
                 }
                 Ok(serde_json::from_str::<Cursor>(s)?)
             })
@@ -749,7 +749,7 @@ impl Workspace {
                 || c.offset % limit != 0
             {
                 return Err(CoreError::validation(
-                    "Cursor Home incompatible con workspace, vista, día o página.",
+                    "The Home cursor does not match the workspace, view, date or page.",
                 ));
             }
             c.offset
@@ -835,7 +835,7 @@ impl Workspace {
                 if Some(relation_kind.as_str()) != target_kind.as_deref() {
                     return Err(CoreError::new(
                         ErrorCode::StorageError,
-                        "Relación de clasificación incompatible; Home no la convierte.",
+                        "Home found an incompatible classification relation and left it intact.",
                     ));
                 }
                 classified_ids.insert(source_id);
@@ -859,7 +859,7 @@ impl Workspace {
                 if project.entity.kind != EntityKind::Project {
                     return Err(CoreError::new(
                         ErrorCode::StorageError,
-                        "Relación de proyecto incompatible; Home no la convierte.",
+                        "Home found an incompatible project relation and left it intact.",
                     ));
                 }
                 if project.entity.archived_at.is_some() || project.source_archived {
@@ -904,7 +904,7 @@ impl Workspace {
                 if person.entity.kind != EntityKind::Person {
                     return Err(CoreError::new(
                         ErrorCode::StorageError,
-                        "Relación de persona incompatible.",
+                        "Incompatible person relation.",
                     ));
                 }
                 people_ids.insert(person.entity.id.clone());
@@ -993,7 +993,7 @@ impl Workspace {
         if edges.iter().any(|e| !compatible(e)) {
             return Err(CoreError::new(
                 ErrorCode::StorageError,
-                "Relación almacenada incompatible; Home no la convierte.",
+                "Home found an incompatible stored relation and left it intact.",
             ));
         }
         let mut context: BTreeMap<String, BTreeMap<String, EntityRef>> = BTreeMap::new();
@@ -1053,7 +1053,7 @@ impl Workspace {
                 | TasksProjectsInProgress
         ) {
             if !by_project {
-                groups.insert("none".into(), group("none", "Sin proyecto"));
+                groups.insert("none".into(), group("none", "No project"));
             }
         }
         if matches!(
@@ -1162,9 +1162,9 @@ impl Workspace {
                 }
             } else if matches!(input.view, ProjectsByTag | ProjectsByPeople) {
                 let (related_kind, prefix, empty_label) = if input.view == ProjectsByTag {
-                    (EntityKind::Tag, "tag", "Sin tag")
+                    (EntityKind::Tag, "tag", "No tag")
                 } else {
-                    (EntityKind::Person, "person", "Sin persona")
+                    (EntityKind::Person, "person", "No person")
                 };
                 let mut has_relation = false;
                 for related in ctx.iter().filter(|entity| entity.kind == related_kind) {
@@ -1198,7 +1198,7 @@ impl Workspace {
                 let key = key.as_deref().unwrap_or("none");
                 groups
                     .entry(key.into())
-                    .or_insert_with(|| group(key, "Sin estado"))
+                    .or_insert_with(|| group(key, "No status"))
                     .entity_ids
                     .push(id.clone());
             } else if matches!(
@@ -1213,7 +1213,7 @@ impl Workspace {
                 .unwrap_or("unavailable");
                 groups
                     .entry(key.into())
-                    .or_insert_with(|| group(key, "No disponible"))
+                    .or_insert_with(|| group(key, "Unavailable"))
                     .entity_ids
                     .push(id.clone());
             }
@@ -1253,7 +1253,7 @@ impl Workspace {
                         progress_percent: if available && total > 0 {
                             Some(
                                 done.checked_mul(100).ok_or_else(|| {
-                                    CoreError::validation("Progreso fuera de rango.")
+                                    CoreError::validation("Progress out of range.")
                                 })? / total,
                             )
                         } else {

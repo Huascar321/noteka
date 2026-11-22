@@ -35,7 +35,7 @@ impl Policy {
     pub fn new(write: bool, run: bool) -> Result<Self> {
         if run && !write {
             return Err(CoreError::validation(
-                "Ejecución requiere escritura explícita.",
+                "This run requires explicit write access.",
             ));
         }
         Ok(Self { write, run })
@@ -219,7 +219,7 @@ pub fn operation_access(op: &Operation) -> Access {
     }
 }
 pub fn denied() -> CoreError {
-    let mut e = CoreError::validation("Operación no autorizada para este scope local.");
+    let mut e = CoreError::validation("This operation is not authorized in the current local scope.");
     e.details = json!({"reason":"permission_denied"});
     e
 }
@@ -234,7 +234,7 @@ pub struct LocalScope {
 impl LocalScope {
     pub fn new(path: &Path, policy: Policy) -> Result<Self> {
         if path.to_str().is_none() {
-            return Err(CoreError::validation("Ruta de workspace no UTF-8."));
+            return Err(CoreError::validation("The workspace path is not valid UTF-8."));
         }
         let root = std::fs::canonicalize(path).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
@@ -246,7 +246,7 @@ impl LocalScope {
         // The shared Request JSON includes the trusted path for its byte/depth
         // budget. Reject an unrepresentable host path before json! can panic.
         if root.to_str().is_none() {
-            return Err(CoreError::validation("Ruta de workspace no UTF-8."));
+            return Err(CoreError::validation("The workspace path is not valid UTF-8."));
         }
         let (version, workspace_id) = workspace::preflight_identity(&root)?;
         current(version)?;
@@ -272,7 +272,7 @@ impl LocalScope {
         if id != self.workspace_id {
             let mut e = CoreError::new(
                 ErrorCode::RevisionConflict,
-                "Cambió la identidad del workspace.",
+                "The workspace identity has changed.",
             );
             e.details = json!({"reason":"workspace_scope_mismatch"});
             return Err(e);
@@ -331,7 +331,7 @@ impl LocalScope {
                 return Err(denied());
             }
             if self.stopping.load(Ordering::Acquire) {
-                return Err(CoreError::new(ErrorCode::WorkspaceBusy, "Scope cerrado."));
+                return Err(CoreError::new(ErrorCode::WorkspaceBusy, "Scope closed."));
             }
             let _shutdown = ShutdownGuard::new(self.stopping.clone());
             crate::dispatch_scoped(op, self, origin, &request_id)
@@ -345,7 +345,7 @@ fn current(v: u32) -> Result<()> {
     }
     let mut e = CoreError::new(
         ErrorCode::UnsupportedWorkspaceVersion,
-        "Se requiere un workspace actual; migrá explícitamente por CLI.",
+        "This operation requires an up-to-date workspace. Migrate it explicitly using the CLI.",
     );
     e.details = json!({"current_version":v,"supported_version":workspace::SCHEMA_VERSION,"migration_required":v<workspace::SCHEMA_VERSION});
     Err(e)

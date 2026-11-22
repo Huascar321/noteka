@@ -15,7 +15,7 @@
 
 <fieldset class="project-page-properties" disabled={disabled}>
   <legend class="sr-only">Project properties</legend>
-  <label><span class="project-property-label"><AppIcon name="circle" size={14} />Status</span><span class="project-detail-state" data-state={state}><span aria-hidden="true"></span><select aria-label="Project status" value={state} onchange={event => set('state', event.currentTarget.value)}>{#if !states.some(([value]) => value === state)}<option value={state} disabled>Estado no reconocido</option>{/if}{#each states as [value,label]}<option {value}>{label}</option>{/each}</select></span></label>
+  <label><span class="project-property-label"><AppIcon name="circle" size={14} />Status</span><span class="project-detail-state" data-state={state}><span aria-hidden="true"></span><select aria-label="Project status" value={state} onchange={event => set('state', event.currentTarget.value)}>{#if !states.some(([value]) => value === state)}<option value={state} disabled>Unknown status</option>{/if}{#each states as [value,label]}<option {value}>{label}</option>{/each}</select></span></label>
   <label><span class="project-property-label"><AppIcon name="calendar" size={14} />Target Deadline</span><input aria-label="Project end" type="date" value={String(payload.end_date ?? '')} onchange={event => set('end_date', event.currentTarget.value || null)} /></label>
   <div class="project-progress-property" role="group" aria-label="Project progress"><span class="project-property-label"><AppIcon name="sliders" size={14} />Progress</span>
     {#if busy}<span class="project-property-empty" role="status">Loading…</span>

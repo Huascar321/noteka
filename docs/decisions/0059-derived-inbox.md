@@ -4,6 +4,10 @@ Fecha: 5 de noviembre de 2026. Estado: aceptada para el cambio
 `derive-inbox-from-projects`. Sustituye la decisión del 5/11/2026 registrada en
 `verification-unclassified-views.md` y en la revisión PARA del plan.
 
+## Revisión del 22 de noviembre de 2026
+
+El usuario decidió retirar Unclassified de Home y de la página Notes para simplificar la elección entre vistas superpuestas. Esta revisión sustituye el punto 5 de la decisión original. Inbox incluye todas las notas activas sin Project local. La operación pública `home.query` conserva el filtro de biblioteca sin Tag, Project ni People cuando un cliente pide `notes_unclassified`.
+
 ## Contexto
 
 Inbox era una bandera manual (`payload.inbox`, default `true`) con checkbox en el

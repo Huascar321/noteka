@@ -12,17 +12,17 @@ use std::path::Path;
 fn unsupported() -> CoreError {
     CoreError::new(
         ErrorCode::UnsupportedTemplateFormat,
-        "Definición de plantilla no reconocida; recuperá su JSON sin reemplazarlo.",
+        "Unrecognized template definition. Recover its JSON before replacing it.",
     )
 }
 fn structure(d: &TemplateDefinition) -> Result<()> {
     if d.schema_version != 1 {
-        return Err(CoreError::validation("Versión de plantilla no admitida."));
+        return Err(CoreError::validation("Unsupported template version."));
     }
     entities::title(&d.title)?;
     entities::validate_document(&d.document)?;
     if d.values.len() > 128 {
-        return Err(CoreError::validation("Defaults superan 128 propiedades."));
+        return Err(CoreError::validation("Defaults exceed 128 properties."));
     }
     Ok(())
 }
@@ -41,7 +41,7 @@ fn get(conn: &Connection, key: &str) -> Result<Template> {
     let definition: Value = serde_json::from_str(&raw).map_err(|_| {
         CoreError::new(
             ErrorCode::StorageError,
-            "JSON de plantilla almacenado corrupto; no se reparó.",
+            "The stored template JSON is corrupt and was left intact.",
         )
     })?;
     let editable = parse(&definition).is_ok();
@@ -95,7 +95,7 @@ impl Workspace {
                 let original = get(&tx, key)?;
                 if original.collection_id != c.id {
                     return Err(CoreError::validation(
-                        "La plantilla pertenece a otra colección.",
+                        "The template belongs to another collection.",
                     ));
                 }
                 db::revision(key, original.revision, expected)?;
@@ -106,12 +106,12 @@ impl Workspace {
                 let next = original
                     .revision
                     .checked_add(1)
-                    .ok_or_else(|| CoreError::validation("Límite de revisión."))?;
+                    .ok_or_else(|| CoreError::validation("Revision limit reached."))?;
                 (key.clone(), next)
             }
             _ => {
                 return Err(CoreError::validation(
-                    "Actualizar requiere id y expected_revision; crear no los admite.",
+                    "Updates require id and expected_revision. Omit both when creating.",
                 ));
             }
         };
@@ -164,7 +164,7 @@ impl Workspace {
         let record = record.ok_or_else(|| {
             CoreError::new(
                 ErrorCode::StorageError,
-                "Instanciación sin pertenencia confirmada.",
+                "Record membership was not confirmed after instantiation.",
             )
         })?;
         tx.commit()?;

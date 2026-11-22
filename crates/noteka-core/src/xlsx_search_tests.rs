@@ -1028,7 +1028,7 @@ fn release_xlsx_search_resources() {
         .unwrap();
     let query_cases = vec![
         ("query-hit", json!({"query":"evidencia","limit":64})),
-        ("query-zero", json!({"query":"ausente"})),
+        ("query-zero", json!({"query":"missing"})),
         (
             "query-filter-utf8",
             json!({"query":"café contrato","extractor":"utf8_text","limit":64}),

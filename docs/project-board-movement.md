@@ -5,8 +5,10 @@ Moverla a otra columna actualiza su estado. El botón **Mover proyecto**, visibl
 al pasar el puntero o enfocar la tarjeta, ofrece la misma elección con teclado:
 estado y posición. Escape/Cancelar cierra el diálogo sin guardar.
 
-Durante el arrastre, una etiqueta sigue al puntero, la columna destino se resalta
-y una línea indica la inserción delante de otra tarjeta. Escape o soltar fuera
+Durante el arrastre, la tarjeta completa sigue al puntero desde el punto de agarre.
+Una transición breve de opacidad, escala y rotación da la sensación de levantarla.
+Con movimiento reducido aparece de inmediato. La tarjeta original reserva su lugar,
+la columna de destino se resalta y una línea indica la inserción delante de otra tarjeta. Escape o soltar fuera
 del tablero cancela el gesto. Puede iniciarse desde toda la tarjeta, incluso sus
 relaciones; un clic sin arrastrar abre el elemento correspondiente. La validación del arrastre físico nativo sigue
 pendiente, según la evidencia enlazada abajo.
@@ -15,7 +17,9 @@ El orden se guarda en `board_order`; los estados se validan en Rust. El adaptado
 conserva el payload completo y actualiza únicamente orden/estado mediante
 `changes.preview` y `changes.apply`, con revisiones esperadas, receipt y lote
 atómico. No modifica documentos ni relaciones. Después se releen las secciones
-Home. Un conflicto informa el error y actualiza la lectura sin reintentar escrituras.
+Home. Durante el guardado, el tablero indica que está ocupado mediante `aria-busy`.
+La columna y el orden muestran el resultado. Un conflicto informa el error y
+actualiza la lectura sin reintentar escrituras.
 
 El movimiento exige Board completo, hasta cien proyectos y metadatos disponibles.
 Si la vista está paginada o contiene metadatos no interpretables, informa el límite

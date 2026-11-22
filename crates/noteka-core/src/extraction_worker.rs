@@ -480,7 +480,7 @@ impl Workspace {
     }
     fn extraction_cleanup(&self, c: &Claim, mut e: CoreError) -> Result<ExtractionRun> {
         if e.details["reason"] == "execution_deadline" {
-            e.message = "Se agotó el presupuesto cooperativo de extracción local.".into();
+            e.message = "The local extraction operation exhausted its processing budget.".into();
         }
         if e.details.get("reason").is_none() {
             e.details["reason"] = json!(if matches!(e.code, ErrorCode::WorkspaceBusy) {

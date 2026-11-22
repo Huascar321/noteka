@@ -19,7 +19,7 @@
   <div class="tag-note-count-property" role="group" aria-label="Tag note count"><span class="tag-property-label"><AppIcon name="file-text" size={14} />Note Count</span>
     {#if busy}<span class="tag-property-empty" role="status">Loading…</span>
     {:else if error}<span class="tag-property-empty" role="alert">{error}</span><button class="tag-summary-retry" onclick={onretry}>Retry note count</button>
-    {:else if summary?.available && typeof summary.note_count === 'number'}<button class="tag-note-count" aria-label={`Ver ${summary.note_count} related notes`} onclick={onnotes}>{summary.note_count} notes</button>
+    {:else if summary?.available && typeof summary.note_count === 'number'}<button class="tag-note-count" aria-label={`View ${summary.note_count} related notes`} onclick={onnotes}>{summary.note_count} notes</button>
     {:else}<span class="tag-property-empty">Unavailable</span>{/if}
   </div>
 </fieldset>

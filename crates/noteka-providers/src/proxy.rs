@@ -10,8 +10,8 @@ use std::{
 
 pub fn serve(store: &dyn CredentialStore, port: u16) -> Result<(), ProviderError> {
     let listener = TcpListener::bind(("127.0.0.1", port))
-        .map_err(|e| ProviderError::new("proxy_error", format!("No se pudo escuchar: {e}")))?;
-    eprintln!("Proxy ChatGPT en http://127.0.0.1:{port}/v1/chat/completions");
+        .map_err(|e| ProviderError::new("proxy_error", format!("Could not start the listener: {e}")))?;
+    eprintln!("ChatGPT proxy at http://127.0.0.1:{port}/v1/chat/completions");
     for stream in listener.incoming() {
         match stream {
             Ok(mut stream) => {
@@ -58,13 +58,13 @@ fn handle(store: &dyn CredentialStore, stream: &mut TcpStream) -> Result<(), Pro
             }
         }
         if data.len() > 2 * 1024 * 1024 {
-            return Err(ProviderError::validation("request demasiado grande"));
+            return Err(ProviderError::validation("Request too large"));
         }
     }
     let split = data
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
-        .ok_or_else(|| ProviderError::validation("HTTP inválido"))?;
+        .ok_or_else(|| ProviderError::validation("Invalid HTTP response"))?;
     let head = String::from_utf8_lossy(&data[..split]);
     let mut lines = head.lines();
     let request = lines.next().unwrap_or("");
@@ -73,15 +73,15 @@ fn handle(store: &dyn CredentialStore, stream: &mut TcpStream) -> Result<(), Pro
         return respond(
             stream,
             404,
-            &json!({"error":{"message":"ruta no soportada"}}),
+            &json!({"error":{"message":"unsupported path"}}),
         );
     }
     let body = &data[split + 4..];
     let body: Value =
-        serde_json::from_slice(body).map_err(|_| ProviderError::validation("JSON inválido"))?;
+        serde_json::from_slice(body).map_err(|_| ProviderError::validation("Invalid JSON"))?;
     let model = body["model"].as_str().unwrap_or_default();
     if model.is_empty() || model.len() > 160 {
-        return respond(stream, 400, &json!({"error":{"message":"model requerido"}}));
+        return respond(stream, 400, &json!({"error":{"message":"model is required"}}));
     }
     let prompt = body["messages"]
         .as_array()
@@ -101,7 +101,7 @@ fn handle(store: &dyn CredentialStore, stream: &mut TcpStream) -> Result<(), Pro
         return respond(
             stream,
             400,
-            &json!({"error":{"message":"messages requerido"}}),
+            &json!({"error":{"message":"messages is required"}}),
         );
     }
     let max = body["max_tokens"].as_u64().unwrap_or(512).clamp(1, 4096) as u32;

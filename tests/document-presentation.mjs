@@ -6,6 +6,13 @@ const p=(id,text)=>({id,type:'paragraph',content:[{type:'text',text}]});
 const properties=[['Favorite','Yes'],['Type','Reference'],['Created','June 1, 2026'],['Archived','No']];
 const prefix=[{id:'import-heading',type:'heading',attrs:{level:3},content:[{type:'text',text:'Propiedades de Notion'}]}, {id:'import-list',type:'bullet_list',content:[],children:properties.map(([key,value],i)=>({id:'item-'+i,type:'list_item',content:[],children:[p('value-'+i,`${key}: ${value}`)]}))},p('duplicate','Favorite: Yes\nType: Reference\nCreated: June 1, 2026\nArchived: No')];
 const doc={schema_version:2,blocks:[...prefix,p('body','Document body')]};
+test('English import headings preserve the original document on round-trip', () => {
+  const imported = structuredClone(doc);
+  imported.blocks[0].content[0].text = 'Notion properties';
+  const view = importedPresentation(imported);
+  assert.equal(view.properties.length, properties.length);
+  assert.deepEqual(composeImportedBody(view.prefix, view.body), imported);
+});
 test('import prefix and duplicate property paragraph become presentation metadata, retaining every original block',()=>{
  const original=JSON.stringify(doc),view=importedPresentation(doc);assert.equal(view.properties.length,4);assert.equal(view.prefix.length,3);assert.equal(view.body.blocks[0].id,'body');
  assert.deepEqual(composeImportedBody(view.prefix,view.body),doc);assert.equal(JSON.stringify(doc),original);

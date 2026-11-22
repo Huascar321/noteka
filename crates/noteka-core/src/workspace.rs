@@ -30,7 +30,7 @@ pub fn default_path() -> Result<PathBuf> {
         .ok_or_else(|| {
             CoreError::new(
                 ErrorCode::StorageError,
-                "No hay directorio de datos local disponible.",
+                "No local data directory is available.",
             )
         })
 }
@@ -58,14 +58,14 @@ pub(crate) fn version(conn: &Connection) -> Result<u32> {
     if v != meta || count != 1 {
         return Err(CoreError::new(
             ErrorCode::StorageError,
-            "Identidad o versión de workspace inconsistente.",
+            "Inconsistent workspace identity or version.",
         ));
     }
     supported(v)?;
     if Uuid::parse_str(&workspace_id).is_err() || timezone.parse::<chrono_tz::Tz>().is_err() {
         return Err(CoreError::new(
             ErrorCode::StorageError,
-            "Identidad o zona horaria de workspace inválida.",
+            "Invalid workspace identity or time zone.",
         ));
     }
     Ok(v)
@@ -192,7 +192,7 @@ fn supported(v: u32) -> Result<()> {
     if v > SCHEMA_VERSION {
         let mut e = CoreError::new(
             ErrorCode::UnsupportedWorkspaceVersion,
-            "Este workspace requiere una versión más nueva de Noteka.",
+            "This workspace requires a newer version of Noteka.",
         );
         e.details = json!({"current_version":v,"supported_version":SCHEMA_VERSION});
         return Err(e);
@@ -205,7 +205,7 @@ fn integrity(conn: &Connection) -> Result<()> {
     if check != "ok" || fk_error {
         return Err(CoreError::new(
             ErrorCode::StorageError,
-            "La base no supera la validación de integridad.",
+            "The database failed its integrity check.",
         ));
     }
     schema_check(conn)?;
@@ -261,7 +261,7 @@ fn preflight_probe(
     if !path.join(DB_NAME).is_file() {
         return Err(CoreError::new(
             ErrorCode::NotFound,
-            "La ruta no contiene un workspace Noteka.",
+            "This path does not contain a Noteka workspace.",
         ));
     }
     let stage = tempfile::tempdir()?;
@@ -304,7 +304,7 @@ impl Workspace {
             .or_else(|| iana_time_zone::get_timezone().ok())
             .unwrap_or_else(|| "UTC".into());
         if timezone.parse::<chrono_tz::Tz>().is_err() {
-            return Err(CoreError::validation("Zona horaria IANA inválida."));
+            return Err(CoreError::validation("Invalid IANA time zone."));
         }
         publish(path, |stage| {
             let mut conn = Connection::open(stage.join(DB_NAME))?;
@@ -479,7 +479,7 @@ impl Workspace {
                     if Instant::now() >= deadline {
                         return Err(CoreError::new(
                             ErrorCode::WorkspaceBusy,
-                            "El backup excedió el tiempo acotado; reintentá sin tanta contención.",
+                            "The backup timed out. Retry when the workspace is less busy.",
                         ));
                     }
                     match backup.step(256)? {
@@ -489,7 +489,7 @@ impl Workspace {
                             if Instant::now() >= deadline {
                                 return Err(CoreError::new(
                                     ErrorCode::WorkspaceBusy,
-                                    "No se pudo completar el backup por contención.",
+                                    "The workspace was too busy to complete the backup.",
                                 ));
                             }
                             std::thread::sleep(Duration::from_millis(10));
@@ -497,7 +497,7 @@ impl Workspace {
                         _ => {
                             return Err(CoreError::new(
                                 ErrorCode::StorageError,
-                                "Estado inesperado de backup.",
+                                "Unexpected backup status.",
                             ));
                         }
                     }
@@ -547,21 +547,21 @@ impl Workspace {
             fs::copy(backup.join(DB_NAME), stage.join(DB_NAME)).map_err(|_| {
                 CoreError::new(
                     ErrorCode::InvalidBackup,
-                    "No se pudo leer la base del backup.",
+                    "Could not read the backup database.",
                 )
             })?;
             fs::copy(backup.join("manifest.json"), stage.join("manifest.json")).map_err(|_| {
-                CoreError::new(ErrorCode::InvalidBackup, "Falta el manifiesto del backup.")
+                CoreError::new(ErrorCode::InvalidBackup, "The backup manifest is missing.")
             })?;
             let manifest: Manifest =
                 serde_json::from_slice(&fs::read(stage.join("manifest.json"))?).map_err(|_| {
-                    CoreError::new(ErrorCode::InvalidBackup, "Manifiesto inválido.")
+                    CoreError::new(ErrorCode::InvalidBackup, "Invalid manifest.")
                 })?;
             for a in &manifest.attachments {
                 crate::attachments::copy_original(backup, stage, a).map_err(|_| {
                     CoreError::new(
                         ErrorCode::InvalidBackup,
-                        "Original ausente, alterado o inseguro.",
+                        "The original is missing, altered or unsafe.",
                     )
                 })?;
             }
@@ -592,7 +592,7 @@ fn validate_backup(path: &Path) -> Result<Manifest> {
             || (manifest.schema_version >= 2 && manifest.format_version != 2)
             || hash(&path.join(DB_NAME))? != manifest.sha256
         {
-            return Err(CoreError::validation("Manifiesto o hash inválido."));
+            return Err(CoreError::validation("Invalid manifest or hash."));
         }
         let conn =
             Connection::open_with_flags(path.join(DB_NAME), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
@@ -600,7 +600,7 @@ fn validate_backup(path: &Path) -> Result<Manifest> {
         let workspace_id: String =
             conn.query_row("SELECT id FROM workspace_meta", [], |r| r.get(0))?;
         if version(&conn)? != manifest.schema_version || workspace_id != manifest.workspace_id {
-            return Err(CoreError::validation("Identidad inconsistente."));
+            return Err(CoreError::validation("Inconsistent identity."));
         }
         let expected = if manifest.schema_version >= 2 {
             crate::attachments::all(&conn)?
@@ -608,7 +608,7 @@ fn validate_backup(path: &Path) -> Result<Manifest> {
             vec![]
         };
         if manifest.attachments != expected {
-            return Err(CoreError::validation("Lista de originales inconsistente."));
+            return Err(CoreError::validation("Inconsistent list of originals."));
         }
         for a in &expected {
             crate::attachments::verify(path, a)?;
@@ -621,7 +621,7 @@ fn validate_backup(path: &Path) -> Result<Manifest> {
         } else {
             CoreError::new(
                 ErrorCode::InvalidBackup,
-                "Backup inválido: integridad, versión o manifiesto no coinciden.",
+                "Invalid backup: integrity check, version or manifest mismatch.",
             )
         }
     })
@@ -663,7 +663,7 @@ pub(crate) fn publish(destination: &Path, build: impl FnOnce(&Path) -> Result<()
             if !destination.is_dir() || fs::read_dir(destination)?.next().is_some() {
                 return Err(CoreError::new(
                     ErrorCode::DestinationNotEmpty,
-                    "El destino contiene datos; no se sobrescribió.",
+                    "The destination contains data and was left intact.",
                 ));
             }
             false
@@ -699,7 +699,7 @@ pub(crate) fn publish(destination: &Path, build: impl FnOnce(&Path) -> Result<()
         if fs::read_dir(destination)?.count() != 1 {
             return Err(CoreError::new(
                 ErrorCode::DestinationNotEmpty,
-                "El destino cambió durante la operación.",
+                "The destination changed during the operation.",
             ));
         }
         fs::remove_file(&marker)?;

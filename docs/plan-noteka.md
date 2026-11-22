@@ -16,6 +16,10 @@
 
 > Corrección de animación 5/11/2026: `keep-ascii-animation-behind-popups` mantiene la portada ASCII de Home animándose bajo Settings, Search y Center peek mientras Home siga visible; el foco y `blocked` no detienen el canvas. Full page, pestaña inactiva, documento oculto, portada fuera de vista y movimiento reducido conservan la pausa. Ver [verificación](verification-ascii-popup-animation.md). Delta activo sin sync/archivo.
 >
+> El 22/11/2026 se extendió el inglés a las validaciones del núcleo y las etiquetas accesibles del escritorio. Se conserva el texto del usuario y se reconocen los encabezados históricos del importador.
+>
+> Revisión del 22/11/2026: Home y Notes ofrecen Inbox como única vista de notas sin proyecto. Las etiquetas y las personas vinculadas no excluyen una nota. La consulta histórica sigue disponible para clientes. Ver [ADR0059](decisions/0059-derived-inbox.md).
+>
 > Revisión Inbox 5/11/2026: el usuario cambia la decisión PARA y convierte Inbox en un conjunto derivado. Tasks y Notes muestran activos sin relación Project; vincular a un proyecto los saca y quitar el vínculo los devuelve. Se retira la marca manual y la tab Unclassified de Tasks; Notes conserva Unclassified (biblioteca sin Tag/Project/People). `payload.inbox` queda inerte, sin migración. Ver [ADR0059](decisions/0059-derived-inbox.md) y [verificación](verification-derived-inbox.md).
 >
 > Revisión PARA 5/11/2026: el usuario conserva Inbox manual y elige una vista automática separada Unclassified. Tasks comprueba ausencia local de Project; Notes, de Tag/Project/People. Content no está modelado. Los tipos Daily y Journal son distintos y comparten la vista Journal; se incorporan los demás tipos observados y se corrige la recuperación explícita de Voice Note. Ver [revisión](verification-para-consistency.md). Sin recuperación de datos reales, sync, archivo ni push.
@@ -500,6 +504,8 @@ diferido, cancelación y movimiento reducido. Logos/documentos intactos, sin nue
 API ni migración. Compilación e inspección visual aprobadas. [Guía](icons.md),
 [ADR0041](decisions/0041-static-svg-and-explicit-icon-motion.md) y
 [revisión](verification-static-animateicons.md).
+
+**Arrastre de Projects al 22/11/2026.** Board levanta la tarjeta completa desde el punto de agarre y muestra su posición guardada directamente en la columna. Ver [movimiento y accesibilidad](project-board-movement.md).
 
 **Movimiento de Projects al 23/10/2026:** arrastre dentro/entre columnas y
 alternativa de teclado, orden persistente mediante lote atómico con CAS/receipt.

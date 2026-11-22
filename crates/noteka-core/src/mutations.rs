@@ -56,7 +56,7 @@ pub(crate) fn object(
 ) -> Result<Option<Value>> {
     let (table, columns) = kind.storage();
     if columns.len() != keys.len() {
-        return Err(CoreError::validation("Clave interna incompatible."));
+        return Err(CoreError::validation("Incompatible internal key."));
     }
     let predicate = columns
         .iter()
@@ -188,7 +188,7 @@ impl<'a> MutationContext<'a> {
         let id = self.id(role);
         if self.seed.is_some() && object(conn, kind, std::slice::from_ref(&id))?.is_some() {
             let mut error =
-                CoreError::new(ErrorCode::RevisionConflict, "El ID reservado ya existe.");
+                CoreError::new(ErrorCode::RevisionConflict, "The reserved ID already exists.");
             error.details = json!({"reason":"reserved_id_collision","kind":kind.name(),"id":id});
             return Err(error);
         }

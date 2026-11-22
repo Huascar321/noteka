@@ -113,7 +113,7 @@ use std::path::PathBuf;
 use workspace::Workspace;
 
 pub fn contract_schema() -> Value {
-    serde_json::to_value(schemars::schema_for!(Contract)).expect("Esquema serializable")
+    serde_json::to_value(schemars::schema_for!(Contract)).expect("serializable schema")
 }
 pub fn describe() -> Value {
     let mut inputs = json!({
@@ -293,7 +293,7 @@ pub fn execute_json(value: Value, origin: &str) -> Response {
 }
 pub fn execute(request: Request, origin: &str) -> Response {
     execute_json(
-        serde_json::to_value(request).expect("DTO serializable"),
+        serde_json::to_value(request).expect("serializable DTO"),
         origin,
     )
 }

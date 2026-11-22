@@ -6,7 +6,7 @@ fn property<'a>(props: &'a [Property], id: &str) -> Result<&'a Property> {
     props
         .iter()
         .find(|p| p.id == id)
-        .ok_or_else(|| CoreError::validation("Presentación refiere propiedad ajena/desconocida."))
+        .ok_or_else(|| CoreError::validation("The layout references an unknown property or a property from another collection."))
 }
 pub(crate) fn month(s: &str) -> Result<(NaiveDate, NaiveDate)> {
     if s.len() != 7
@@ -17,18 +17,18 @@ pub(crate) fn month(s: &str) -> Result<(NaiveDate, NaiveDate)> {
             .all(|(i, b)| i == 4 || b.is_ascii_digit())
     {
         return Err(CoreError::validation(
-            "Mes debe ser YYYY-MM, años 0001–9999.",
+            "Use YYYY-MM with a year from 0001 to 9999.",
         ));
     }
     let year = s[..4]
         .parse::<i32>()
-        .map_err(|_| CoreError::validation("Año inválido."))?;
+        .map_err(|_| CoreError::validation("Invalid year."))?;
     let m = s[5..]
         .parse::<u32>()
-        .map_err(|_| CoreError::validation("Mes inválido."))?;
+        .map_err(|_| CoreError::validation("Invalid month."))?;
     let start = NaiveDate::from_ymd_opt(year, m, 1)
         .filter(|_| year >= 1)
-        .ok_or_else(|| CoreError::validation("Mes inválido."))?;
+        .ok_or_else(|| CoreError::validation("Invalid month."))?;
     let end = (28..=31)
         .rev()
         .find_map(|day| NaiveDate::from_ymd_opt(year, m, day))
@@ -39,36 +39,36 @@ pub(crate) fn validate(layout: &ViewLayout, props: &[Property], cfg: &ViewConfig
     match layout {
         ViewLayout::Board => {
             if cfg.calendar.is_some() {
-                return Err(CoreError::validation("Board no admite calendar."));
+                return Err(CoreError::validation("Board does not support calendar."));
             }
             let p = property(
                 props,
                 cfg.group_by
                     .as_deref()
-                    .ok_or_else(|| CoreError::validation("Board requiere group_by."))?,
+                    .ok_or_else(|| CoreError::validation("Board requires group_by."))?,
             )?;
             if !matches!(p.spec.kind, PropertyKind::Select | PropertyKind::Checkbox) {
-                return Err(CoreError::validation("Board agrupa sólo select/checkbox."));
+                return Err(CoreError::validation("Board grouping requires a select or checkbox property."));
             }
         }
         ViewLayout::Calendar => {
             if cfg.group_by.is_some() {
-                return Err(CoreError::validation("Calendar no admite group_by."));
+                return Err(CoreError::validation("Calendar does not support group_by."));
             }
             let c = cfg
                 .calendar
                 .as_ref()
-                .ok_or_else(|| CoreError::validation("Calendar requiere property_id/month."))?;
+                .ok_or_else(|| CoreError::validation("Calendar requires property_id and month."))?;
             let p = property(props, &c.property_id)?;
             if !matches!(p.spec.kind, PropertyKind::Date | PropertyKind::DateRange) {
-                return Err(CoreError::validation("Calendar requiere date/date_range."));
+                return Err(CoreError::validation("Calendar requires a date or date_range property."));
             }
             month(&c.month)?;
         }
         _ => {
             if cfg.group_by.is_some() || cfg.calendar.is_some() {
                 return Err(CoreError::validation(
-                    "Este layout no admite agrupación/calendario.",
+                    "This layout does not support grouping or calendars.",
                 ));
             }
         }
@@ -105,7 +105,7 @@ pub(crate) fn groups(
             };
             for key in keys.into_iter().chain([Value::Null]) {
                 let label = if key.is_null() {
-                    "Sin valor".into()
+                    "No value".into()
                 } else if let Some(s) = key.as_str() {
                     s.into()
                 } else {
@@ -145,7 +145,7 @@ pub(crate) fn groups(
             }
             groups.push(ViewGroup {
                 key: Value::Null,
-                label: "Sin fecha".into(),
+                label: "No date".into(),
                 entity_ids: records
                     .iter()
                     .filter(|r| range(r, &c.property_id).is_none())

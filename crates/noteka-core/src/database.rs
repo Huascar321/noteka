@@ -18,20 +18,20 @@ use std::{
 pub(crate) fn name(s: &str) -> Result<String> {
     let s = s.trim();
     if s.is_empty() || s.len() > 256 {
-        return Err(CoreError::validation("Nombre vacío o mayor que 256 bytes."));
+        return Err(CoreError::validation("The name must be between 1 and 256 bytes."));
     }
     Ok(s.into())
 }
 pub(crate) fn revision(id: &str, current: u32, expected: u32) -> Result<()> {
     if expected == 0 {
         return Err(CoreError::validation(
-            "expected_revision debe ser positivo.",
+            "expected_revision must be positive.",
         ));
     }
     if current != expected {
         let mut e = CoreError::new(
             ErrorCode::RevisionConflict,
-            "El esquema o la vista cambió; no se reemplazó el buffer.",
+            "The schema or view changed. Your draft was preserved.",
         );
         e.details = json!({"id":id,"current_revision":current,"expected_revision":expected});
         return Err(e);
@@ -68,7 +68,7 @@ pub(crate) fn properties(conn: &Connection, id: &str) -> Result<Vec<Property>> {
                 spec: serde_json::from_str(&s).map_err(|_| {
                     CoreError::new(
                         ErrorCode::StorageError,
-                        "Esquema de propiedad desconocido; no se convirtió.",
+                        "Unrecognized property schema. The original was preserved.",
                     )
                 })?,
             })
@@ -93,7 +93,7 @@ pub(crate) fn member(conn: &Connection, c: &str, e: &str) -> Result<()> {
         .exists(params![c, e])?
     {
         return Err(CoreError::validation(
-            "La entidad no pertenece a la colección declarada.",
+            "The entity does not belong to the specified collection.",
         ));
     }
     Ok(())
@@ -103,7 +103,7 @@ fn validate_spec(conn: &Connection, s: &PropertySpec) -> Result<()> {
         || matches!(s.kind, PropertyKind::Formula | PropertyKind::Rollup)
     {
         return Err(CoreError::validation(
-            "Calculadas se definen por formula.set, no como valores editables.",
+            "Define calculated properties with formula.set. Their values are read-only.",
         ));
     }
     name(&s.name)?;
@@ -111,22 +111,22 @@ fn validate_spec(conn: &Connection, s: &PropertySpec) -> Result<()> {
         let c = s.currency.as_deref().unwrap_or("");
         if c.len() != 3 || !c.bytes().all(|b| b.is_ascii_uppercase()) {
             return Err(CoreError::validation(
-                "Moneda debe ser un código de tres mayúsculas explícito.",
+                "Specify a three-letter uppercase currency code.",
             ));
         }
     } else if s.currency.is_some() {
-        return Err(CoreError::validation("Sólo money admite currency."));
+        return Err(CoreError::validation("Only money properties support currency."));
     }
     if s.kind == PropertyKind::Relation {
         collection(
             conn,
             s.target_collection_id
                 .as_deref()
-                .ok_or_else(|| CoreError::validation("Relación requiere target_collection_id."))?,
+                .ok_or_else(|| CoreError::validation("The relation requires target_collection_id."))?,
         )?;
     } else if s.target_collection_id.is_some() {
         return Err(CoreError::validation(
-            "Sólo relation admite colección destino.",
+            "Only relation properties support a target collection.",
         ));
     }
     if matches!(s.kind, PropertyKind::Select | PropertyKind::MultiSelect) {
@@ -138,12 +138,12 @@ fn validate_spec(conn: &Connection, s: &PropertySpec) -> Result<()> {
             || s.options.iter().collect::<HashSet<_>>().len() != s.options.len()
         {
             return Err(CoreError::validation(
-                "Selección requiere 1–100 opciones únicas no vacías.",
+                "A selection must have 1–100 unique, nonempty options.",
             ));
         }
     } else if !s.options.is_empty() {
         return Err(CoreError::validation(
-            "Opciones sólo corresponden a selección.",
+            "Options apply only to selection properties.",
         ));
     }
     Ok(())
@@ -164,14 +164,14 @@ pub(crate) fn decimal(s: &str) -> Result<i128> {
         || whole.len() + fraction.len() > 28
     {
         return Err(CoreError::validation(
-            "Decimal: string sin exponente, hasta 28 dígitos/9 decimales, sin ceros iniciales.",
+            "Use a decimal string without an exponent or leading zeros, with up to 28 digits and 9 decimal places.",
         ));
     }
     let mantissa = format!("{whole}{fraction}")
         .parse::<i128>()
-        .map_err(|_| CoreError::validation("Decimal fuera de rango."))?;
+        .map_err(|_| CoreError::validation("Decimal out of range."))?;
     if negative && mantissa == 0 {
-        return Err(CoreError::validation("Decimal no admite cero negativo."));
+        return Err(CoreError::validation("Decimals do not support negative zero."));
     }
     let v = mantissa * 10_i128.pow(9 - fraction.len() as u32);
     Ok(if negative { -v } else { v })
@@ -184,11 +184,11 @@ struct CivilRange {
 }
 fn strings(v: &Value) -> Result<Vec<&str>> {
     v.as_array()
-        .ok_or_else(|| CoreError::validation("Se requiere un array de IDs/opciones."))?
+        .ok_or_else(|| CoreError::validation("An array of IDs or options is required."))?
         .iter()
         .map(|x| {
             x.as_str()
-                .ok_or_else(|| CoreError::validation("Array requiere texto."))
+                .ok_or_else(|| CoreError::validation("Array entries must be text."))
         })
         .collect()
 }
@@ -203,27 +203,27 @@ fn validate_value(
     if matches!(s.kind, Formula | Rollup) {
         if write {
             return Err(CoreError::validation(
-                "Propiedad calculada: no admite escritura de valores.",
+                "Values of a calculated property are read-only.",
             ));
         }
         return crate::formulas::validate_scalar(
             s.calculation_type
                 .as_ref()
-                .ok_or_else(|| CoreError::validation("Calculada sin tipo."))?,
+                .ok_or_else(|| CoreError::validation("Calculated property is missing its type."))?,
             v,
         )
         .map_err(crate::formulas::core_error);
     }
     if write && matches!(s.kind, Title | CreatedAt | UpdatedAt) {
         return Err(CoreError::validation(
-            "Título/timestamps son proyecciones; editá el título por entity.update.",
+            "Title and timestamps are projections. Edit the title using entity.update.",
         ));
     }
     if v.is_null() {
         return Ok(());
     }
     let invalid =
-        || CoreError::validation(format!("Valor incompatible con {} ({:?}).", s.name, s.kind));
+        || CoreError::validation(format!("Value incompatible with {} ({:?}).", s.name, s.kind));
     match s.kind {
         Title | Text => {
             if !v.is_string() || v.as_str().unwrap().len() > 16_384 {
@@ -332,11 +332,11 @@ pub(crate) fn validate_values(
 ) -> Result<()> {
     let props = properties(conn, c)?;
     if values.len() > 128 {
-        return Err(CoreError::validation("Patch supera 128 propiedades."));
+        return Err(CoreError::validation("A patch supports up to 128 properties."));
     }
     for (key, value) in values {
         let p = props.iter().find(|p| &p.id == key).ok_or_else(|| {
-            CoreError::validation("Propiedad ajena/desconocida; no se escribieron valores.")
+            CoreError::validation("The property is unknown or belongs to another collection. No values were written.")
         })?;
         // Las definiciones/defaults sólo admiten propiedades editables incluso al leer.
         if matches!(
@@ -348,7 +348,7 @@ pub(crate) fn validate_values(
                 | PropertyKind::Rollup
         ) {
             return Err(CoreError::validation(
-                "Defaults/patch sólo admiten propiedades editables.",
+                "Defaults and patches accept only editable properties.",
             ));
         }
         validate_value(conn, root, &p.spec, value, write)?;
@@ -359,7 +359,7 @@ fn write_values(conn: &Connection, root: &Path, c: &str, e: &str, values: &Value
     validate_values(conn, root, c, values, true)?;
     let props = properties(conn, c)?;
     for (key, value) in values {
-        let p = props.iter().find(|p| &p.id == key).expect("Mapa validado");
+        let p = props.iter().find(|p| &p.id == key).expect("validated map");
         let mut old =
             conn.prepare("SELECT json FROM property_values WHERE entity_id=?1 AND property_id=?2")?;
         let mut rows = old.query(params![e, key])?;
@@ -368,7 +368,7 @@ fn write_values(conn: &Connection, root: &Path, c: &str, e: &str, values: &Value
             let original: Value = serde_json::from_str(&raw)?;
             validate_value(conn, root, &p.spec, &original, false).map_err(|_| {
                 CoreError::validation(
-                    "El valor original tiene formato no reconocido; no se reemplazó ni descartó.",
+                    "The original value uses an unrecognized format and has been preserved.",
                 )
             })?;
         }
@@ -396,7 +396,7 @@ pub(crate) fn attach(conn: &Connection, root: &Path, e: &str, seed: &RecordSeed)
         )?;
         if count >= 10_000 {
             return Err(CoreError::validation(
-                "Límite inicial: 10.000 registros por colección.",
+                "The initial limit is 10,000 records per collection.",
             ));
         }
         conn.execute(
@@ -478,17 +478,17 @@ pub(crate) fn bundle(conn: &Connection, c: &str) -> Result<CollectionBundle> {
 fn config(conn: &Connection, root: &Path, props: &[Property], cfg: &ViewConfig) -> Result<()> {
     if cfg.columns.len() > 128 || cfg.filters.len() > 16 || cfg.sorts.len() > 4 {
         return Err(CoreError::validation(
-            "Vista excede columnas/filtros/ordenamientos permitidos.",
+            "The view exceeds the limit for columns, filters or sort rules.",
         ));
     }
     let find = |id: &str| {
         props
             .iter()
             .find(|p| p.id == id)
-            .ok_or_else(|| CoreError::validation("Vista refiere propiedad ajena o desconocida."))
+            .ok_or_else(|| CoreError::validation("The view references an unknown property or a property from another collection."))
     };
     if cfg.columns.iter().collect::<HashSet<_>>().len() != cfg.columns.len() {
-        return Err(CoreError::validation("Columnas duplicadas."));
+        return Err(CoreError::validation("Duplicate columns."));
     }
     for id in &cfg.columns {
         find(id)?;
@@ -503,14 +503,14 @@ fn config(conn: &Connection, root: &Path, props: &[Property], cfg: &ViewConfig) 
             FilterOp::Lt | FilterOp::Le | FilterOp::Gt | FilterOp::Ge => {
                 if f.value.is_null() || !crate::database_filters::ordered(p) {
                     return Err(CoreError::validation(
-                        "Comparador ordenado incompatible o value null.",
+                        "Incompatible ordering comparison or null value.",
                     ));
                 }
                 validate_value(conn, root, &p.spec, &f.value, false)?;
             }
             FilterOp::IsEmpty => {
                 if !f.value.is_null() {
-                    return Err(CoreError::validation("is_empty no admite value."));
+                    return Err(CoreError::validation("is_empty does not take a value."));
                 }
             }
             FilterOp::Contains => {
@@ -528,7 +528,7 @@ fn config(conn: &Connection, root: &Path, props: &[Property], cfg: &ViewConfig) 
                     ))
                     || !f.value.is_string()
                 {
-                    return Err(CoreError::validation("contains sólo admite texto."));
+                    return Err(CoreError::validation("contains requires text."));
                 }
             }
         }
@@ -580,7 +580,7 @@ pub(crate) fn collection_create_in_transaction(
     context.observe(tx, ObjectKind::Property, &[&title_id])?;
     tx.execute("INSERT INTO collections VALUES (?1,?2,1)", params![c, name])?;
     let spec = PropertySpec {
-        name: "Título".into(),
+        name: "Title".into(),
         kind: PropertyKind::Title,
         options: vec![],
         currency: None,
@@ -644,11 +644,11 @@ pub(crate) fn property_define_in_transaction(
         || existing.iter().any(|p| p.spec.name == input.spec.name)
     {
         return Err(CoreError::validation(
-            "Título duplicado, nombre existente o más de 128 propiedades.",
+            "Duplicate title, name already in use, or more than 128 properties.",
         ));
     }
     if c.revision == u32::MAX {
-        return Err(CoreError::validation("Límite de revisión."));
+        return Err(CoreError::validation("Revision limit reached."));
     }
     let p = Property {
         id: context.new_id(tx, "property", ObjectKind::Property)?,
@@ -768,7 +768,7 @@ impl Workspace {
         let p = property(&tx, &input.property_id)?;
         if p.spec.kind != PropertyKind::Relation {
             return Err(CoreError::validation(
-                "Inversa requiere propiedad relation.",
+                "An inverse relation requires a relation property.",
             ));
         }
         member(
@@ -816,15 +816,15 @@ pub(crate) fn view_save_in_transaction(
             old.revision,
             input
                 .expected_revision
-                .ok_or_else(|| CoreError::validation("Actualizar vista requiere revisión."))?,
+                .ok_or_else(|| CoreError::validation("Updating a view requires its revision."))?,
         )?;
         old.revision
             .checked_add(1)
-            .ok_or_else(|| CoreError::validation("Límite de revisión."))?
+            .ok_or_else(|| CoreError::validation("Revision limit reached."))?
     } else {
         if input.expected_revision.is_some() {
             return Err(CoreError::validation(
-                "Nueva vista no lleva expected_revision.",
+                "Omit expected_revision when creating a view.",
             ));
         }
         1
@@ -871,7 +871,7 @@ pub(crate) fn query_in_connection(
 ) -> Result<DatabasePage> {
     let n = input.limit.unwrap_or(50);
     if !(1..=100).contains(&n) {
-        return Err(CoreError::validation("limit debe ser 1–100."));
+        return Err(CoreError::validation("limit must be between 1 and 100."));
     }
     let offset: u32 = input
         .cursor
@@ -880,7 +880,7 @@ pub(crate) fn query_in_connection(
         .transpose()?
         .unwrap_or(0);
     if offset > 10_000 {
-        return Err(CoreError::validation("Cursor fuera de límite."));
+        return Err(CoreError::validation("Cursor out of range."));
     }
     let props = properties(tx, &input.collection_id)?;
     let (layout, cfg) = if let Some(id) = input.view_id {
@@ -890,7 +890,7 @@ pub(crate) fn query_in_connection(
         let view = views(tx, &input.collection_id)?
             .into_iter()
             .find(|v| v.id == id)
-            .ok_or_else(|| CoreError::validation("Vista ajena/inexistente."))?;
+            .ok_or_else(|| CoreError::validation("The view does not exist or belongs to another collection."))?;
         (view.layout, view.config)
     } else {
         (
@@ -909,7 +909,7 @@ pub(crate) fn query_in_connection(
         .collect::<std::result::Result<Vec<_>, _>>()?;
     if ids.len() > 10_000 {
         return Err(CoreError::validation(
-            "Colección excede límite de consulta inicial.",
+            "The collection exceeds the initial query limit.",
         ));
     }
     let mut records = ids
@@ -1012,7 +1012,7 @@ pub(crate) fn record_create_in_transaction(
     record.ok_or_else(|| {
         CoreError::new(
             ErrorCode::StorageError,
-            "La creación no devolvió la membresía confirmada.",
+            "Creation did not return confirmed membership.",
         )
     })
 }

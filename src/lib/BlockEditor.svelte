@@ -408,10 +408,10 @@
       name, group: 'block', atom: true, draggable: true,
       addAttributes() { return { attachment_id: { default: null }, ...(name === 'image' ? { alt: { default: '' } } : { name: { default: '' } }) }; },
       // No parseHTML: el portapapeles no puede convertir rutas/URLs externas en originales.
-      renderHTML({ node }) { return ['figure', { 'data-attachment': node.attrs.attachment_id }, name === 'image' ? node.attrs.alt || 'Imagen local' : node.attrs.name || "Local file"]; },
+      renderHTML({ node }) { return ['figure', { 'data-attachment': node.attrs.attachment_id }, name === 'image' ? node.attrs.alt || 'Local image' : node.attrs.name || "Local file"]; },
       addNodeView() { return ({ node }) => {
         const dom = document.createElement('figure'); dom.className = 'managed-attachment'; dom.contentEditable = 'false';
-        const caption = document.createElement('figcaption'); caption.textContent = name === 'image' ? node.attrs.alt || 'Imagen local' : `▧ ${node.attrs.name || "Local file"}`; dom.append(caption);
+        const caption = document.createElement('figcaption'); caption.textContent = name === 'image' ? node.attrs.alt || 'Local image' : `▧ ${node.attrs.name || "Local file"}`; dom.append(caption);
         let disposed = false;
         if (name === 'image') void operate<AttachmentData>({ operation: 'attachment.read', input: { id: node.attrs.attachment_id } }, workspace).then(data => {
           if (disposed) return;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openStartupWorkspace, readWorkspacePath, saveWorkspacePath, clearWorkspacePath, WORKSPACE_PATH_KEY } from '../src/lib/workspace-startup.ts';
 
 const info = path => ({ id: '11111111-1111-4111-8111-111111111111', path, schema_version: 15, timezone: 'America/La_Paz' });
-const failure = code => Object.assign(new Error('La ruta no contiene un workspace Noteka.'), { detail: { code, message: 'La ruta no contiene un workspace Noteka.', details: {} } });
+const failure = code => Object.assign(new Error('This path does not contain a Noteka workspace.'), { detail: { code, message: 'This path does not contain a Noteka workspace.', details: {} } });
 const memoryStore = () => {
   const values = new Map();
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key), values };
@@ -60,7 +60,7 @@ test('un error distinto de not_found se informa y no abre otro workspace', async
   const result = await openStartupWorkspace('/tmp/futuro', async path => { calls.push(path); throw failure('unsupported_workspace_version'); });
   assert.deepEqual(calls, ['/tmp/futuro']);
   assert.equal(result.workspace, null);
-  assert.match(result.error, /workspace Noteka/);
+  assert.match(result.error, /Noteka workspace/);
 });
 
 test('el predeterminado con error de almacenamiento se informa', async () => {

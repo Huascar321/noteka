@@ -18,7 +18,7 @@ Ninguna.
 ### Modified Capabilities
 
 - `productivity-workflows`: consultas aditivas de elementos sin vínculos locales.
-- `desktop-shell`: acceso independiente y explicación visible en Home y páginas.
+- `desktop-shell` (histórico): la navegación original fue sustituida por `derive-inbox-from-projects` y `simplify-notes-inbox`. El [delta original](history/desktop-shell.md) se conserva fuera de los deltas pendientes de sincronizar.
 
 ## Impact
 

@@ -25,7 +25,7 @@ async function inspected(respond) { const s = setup(respond); s.c.select(' attac
 test('Referencias conocidas únicas y rótulos literales sin I/O ni metadata inventada', () => {
   const block = (id, type, attrs, children = []) => ({ id, type, attrs, children, content: [] });
   const doc = { schema_version: 3, blocks: [block('a', 'file', { attachment_id: 'x', name: '<img src=x>' }), block('b', 'paragraph', {}, [block('c', 'image', { attachment_id: 'x', alt: 'otro' }), block('d', 'file', { attachment_id: 'y' })]), block('e', 'future', { attachment_id: 'z', name: 'no' }), block('f', 'file', 'invalid')] };
-  assert.deepEqual(attachmentReferences(doc), [{ id: 'x', label: '<img src=x>' }, { id: 'y', label: 'Sin rótulo' }]); assert.deepEqual(attachmentReferences(null), []);
+  assert.deepEqual(attachmentReferences(doc), [{ id: 'x', label: '<img src=x>' }, { id: 'y', label: 'Untitled label' }]); assert.deepEqual(attachmentReferences(null), []);
 });
 test('Montar y seleccionar no consulta ni escribe; IDs vacíos no operan', async () => {
   const { c, calls } = setup(); await c.list(); await c.inspect(); await c.enqueue('pdf_text'); c.select('attachment'); c.chooseJob('job'); assert.deepEqual(calls, []); c.dispose();

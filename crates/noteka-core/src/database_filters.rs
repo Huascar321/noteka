@@ -13,7 +13,7 @@ pub(crate) fn conditions(cfg: &ViewConfig) -> Result<Vec<&PropertyFilter>> {
         *nodes += 1;
         if depth > 8 || *nodes > 64 {
             return Err(CoreError::validation(
-                "Filtro supera profundidad 8/64 nodos.",
+                "The filter exceeds 8 levels or 64 nodes.",
             ));
         }
         match e {
@@ -21,7 +21,7 @@ pub(crate) fn conditions(cfg: &ViewConfig) -> Result<Vec<&PropertyFilter>> {
             FilterExpression::Not { child } => collect(child, depth + 1, nodes, out)?,
             FilterExpression::All { children } | FilterExpression::Any { children } => {
                 if children.is_empty() {
-                    return Err(CoreError::validation("Grupo de filtro vacío."));
+                    return Err(CoreError::validation("Empty filter group."));
                 }
                 for child in children {
                     collect(child, depth + 1, nodes, out)?;
@@ -30,7 +30,7 @@ pub(crate) fn conditions(cfg: &ViewConfig) -> Result<Vec<&PropertyFilter>> {
         }
         if out.len() > 32 {
             return Err(CoreError::validation(
-                "Vista supera 32 condiciones combinadas.",
+                "The view supports up to 32 combined conditions.",
             ));
         }
         Ok(())

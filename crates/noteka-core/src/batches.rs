@@ -13,7 +13,7 @@ use std::{
     path::Path,
 };
 pub(crate) fn query_slots() -> Value {
-    json!({"collection_id":["/collection_id"],"view_id":["/view_id"],"property_id":["/config/columns/<index>","/config/filters/<index>/property_id","/config/sorts/<index>/property_id","/config/group_by","/config/calendar/property_id","/config/filter_tree/<recognized condition>/filter/property_id"],"entity_id":["/config/<recognized relation filter>/value/<index>"],"conditions":"Índices decimales canónicos; filter_tree sólo condition/all/any/not. Valores de relación requieren propiedad relation existente en la conexión."})
+    json!({"collection_id":["/collection_id"],"view_id":["/view_id"],"property_id":["/config/columns/<index>","/config/filters/<index>/property_id","/config/sorts/<index>/property_id","/config/group_by","/config/calendar/property_id","/config/filter_tree/<recognized condition>/filter/property_id"],"entity_id":["/config/<recognized relation filter>/value/<index>"],"conditions":"Use canonical decimal indices. filter_tree supports only condition/all/any/not. Relation values require an existing relation property on the connection."})
 }
 pub(crate) fn catalog(inputs: &Value) -> Value {
     use BatchOperation::*;
@@ -86,7 +86,7 @@ fn context(
 fn conflict(reason: &str) -> CoreError {
     let mut e = CoreError::new(
         ErrorCode::RevisionConflict,
-        "El estado o efecto ya no coincide con el preview.",
+        "The current state or effect no longer matches the preview.",
     );
     e.details = json!({"reason":reason});
     e
@@ -616,7 +616,7 @@ mod measurements {
         assert!(response_size(&excessive, request).is_err());
     }
     #[test]
-    #[ignore = "Medición release explícita, no cambia datos del usuario"]
+    #[ignore = "Explicit release measurement, preserves user data"]
     fn release_batch_resources() {
         let temp = tempfile::tempdir().unwrap();
         let mut w = crate::workspace::Workspace::create(&temp.path().join("w"), Some("UTC".into()))

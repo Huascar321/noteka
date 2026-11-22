@@ -13,9 +13,6 @@ iconos de clave usan el [catálogo local vigente](icons.md); imágenes personali
   replica: la URL importada reside en el documento, no en la proyección Home.
 - Inbox: notas activas sin relación local Project; Tag y People no las excluyen.
   Se deriva de relaciones guardadas y ya no existe una marca manual.
-- Unclassified: notas de biblioteca sin relación local Tag, Project ni People,
-  con independencia de Inbox (que sólo mira Project y no restringe a biblioteca).
-  No comprueba Content, que aún no está modelado.
 - Fav.: favorito explícito dentro de la biblioteca.
 - Clips, Voice y Meetings: tipo explícito dentro de la biblioteca. Journal reúne
   Journal y Daily mediante `notes_diary`; `notes_journal` conserva sólo Journal.

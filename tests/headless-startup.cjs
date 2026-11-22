@@ -46,7 +46,7 @@ async (page) => {
   check(await sections().count() === 0, 'sin preferencia ni workspace predeterminado vuelve a la selección');
   await page.locator('#workspace-path').fill(info.path + '-missing');
   await page.getByRole('button', { name: 'Open workspace', exact: true }).click();
-  await page.getByText('La ruta no contiene').waitFor();
+  await page.getByText('This path does not contain').waitFor();
   check(await sections().count() === 0, 'una ruta inválida no presenta datos de otro workspace');
   check(errors.length === 0, 'sin errores de página durante el arranque');
   const result = { ok: true, checks, errors, transport: 'headless-cli-not-native-ipc' };

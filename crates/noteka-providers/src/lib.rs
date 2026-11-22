@@ -40,11 +40,11 @@ pub type Result<T> = std::result::Result<T, ProviderError>;
 
 pub fn config_dir() -> Result<PathBuf> {
     let dir = dirs::data_local_dir()
-        .ok_or_else(|| ProviderError::new("storage_error", "Sin directorio de datos local"))?
+        .ok_or_else(|| ProviderError::new("storage_error", "No local data directory"))?
         .join("Noteka")
         .join("providers");
     fs::create_dir_all(&dir).map_err(|e| {
-        ProviderError::new("storage_error", format!("No se pudo crear {dir:?}: {e}"))
+        ProviderError::new("storage_error", format!("Could not create {dir:?}: {e}"))
     })?;
     #[cfg(unix)]
     {
@@ -74,7 +74,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
     fs::write(path, bytes).map_err(|e| {
         ProviderError::new(
             "storage_error",
-            format!("No se pudo escribir configuración: {e}"),
+            format!("Could not write the configuration: {e}"),
         )
     })?;
     #[cfg(unix)]
@@ -191,7 +191,7 @@ pub fn wait_callback(
     let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| {
         ProviderError::new(
             "callback_error",
-            format!("No se pudo escuchar el callback: {e}"),
+            format!("Could not listen for the callback: {e}"),
         )
     })?;
     listener
@@ -202,7 +202,7 @@ pub fn wait_callback(
         if Instant::now() >= deadline {
             return Err(ProviderError::new(
                 "auth_timeout",
-                "No se recibió el callback de autorización",
+                "The authorization callback was not received",
             ));
         }
         match listener.accept() {
@@ -217,28 +217,28 @@ pub fn wait_callback(
                 }
                 let params = parse_query(query);
                 if params.contains_key("error") {
-                    respond(&mut stream, 400, "Autorización rechazada");
+                    respond(&mut stream, 400, "Authorization denied");
                     return Err(ProviderError::new(
                         "access_denied",
-                        "El usuario rechazó la autorización",
+                        "The user denied authorization",
                     ));
                 }
                 let state = params.get("state").cloned().unwrap_or_default();
                 if state != expected_state {
-                    respond(&mut stream, 400, "Estado inválido");
+                    respond(&mut stream, 400, "Invalid state");
                     return Err(ProviderError::new(
                         "state_mismatch",
-                        "El callback no coincide con el intento",
+                        "The callback does not match the authorization attempt",
                     ));
                 }
                 let code = params
                     .get("code")
                     .cloned()
-                    .ok_or_else(|| ProviderError::new("callback_error", "Falta el código"))?;
+                    .ok_or_else(|| ProviderError::new("callback_error", "Missing code"))?;
                 respond(
                     &mut stream,
                     200,
-                    "Noteka autorizado. Podés cerrar esta pestaña.",
+                    "Noteka is authorized. You can close this tab.",
                 );
                 return Ok(Callback {
                     code,
@@ -341,7 +341,7 @@ pub fn open_browser(url: &str) -> Result<()> {
         .map_err(|e| {
             ProviderError::new(
                 "browser_error",
-                format!("No se pudo abrir el navegador: {e}"),
+                format!("Could not open the browser: {e}"),
             )
         })?;
     Ok(())
@@ -358,7 +358,7 @@ pub fn https_endpoint(override_value: Option<&str>, default: &str) -> Result<Str
         return Ok(url.to_string());
     }
     Err(ProviderError::validation(
-        "El endpoint debe ser HTTPS (o loopback explícito para pruebas)",
+        "The endpoint must use HTTPS or an explicit loopback address for testing",
     ))
 }
 pub fn post_form(url: &str, form: &[(&str, &str)], timeout: Duration) -> Result<serde_json::Value> {
@@ -381,7 +381,7 @@ pub fn post_form(url: &str, form: &[(&str, &str)], timeout: Duration) -> Result<
     response
         .body_mut()
         .read_json()
-        .map_err(|e| ProviderError::new("auth_http", format!("Respuesta inválida: {e}")))
+        .map_err(|e| ProviderError::new("auth_http", format!("Invalid response: {e}")))
 }
 pub fn get_json(url: &str, bearer: Option<&str>, timeout: Duration) -> Result<serde_json::Value> {
     let agent = ureq::Agent::config_builder()
@@ -403,7 +403,7 @@ pub fn get_json(url: &str, bearer: Option<&str>, timeout: Duration) -> Result<se
     response
         .body_mut()
         .read_json()
-        .map_err(|e| ProviderError::new("provider_http", format!("Respuesta inválida: {e}")))
+        .map_err(|e| ProviderError::new("provider_http", format!("Invalid response: {e}")))
 }
 pub fn post_stream_text(
     url: &str,
@@ -439,7 +439,7 @@ pub fn post_stream_text(
     let raw = response
         .body_mut()
         .read_to_string()
-        .map_err(|e| ProviderError::new("provider_http", format!("Respuesta inválida: {e}")))?;
+        .map_err(|e| ProviderError::new("provider_http", format!("Invalid response: {e}")))?;
     let trimmed = raw.trim_start();
     if content_type.contains("text/event-stream")
         || trimmed.starts_with("data:")
@@ -449,9 +449,9 @@ pub fn post_stream_text(
         return parse_sse_text(&raw);
     }
     let value: serde_json::Value = serde_json::from_str(&raw)
-        .map_err(|e| ProviderError::new("provider_http", format!("Respuesta inválida: {e}")))?;
+        .map_err(|e| ProviderError::new("provider_http", format!("Invalid response: {e}")))?;
     crate::openai::response_text(&value)
-        .ok_or_else(|| ProviderError::new("provider_http", "Respuesta sin texto"))
+        .ok_or_else(|| ProviderError::new("provider_http", "The response contains no text"))
 }
 fn parse_sse_text(raw: &str) -> Result<String> {
     let mut text = String::new();
@@ -465,7 +465,7 @@ fn parse_sse_text(raw: &str) -> Result<String> {
             continue;
         }
         let value: serde_json::Value = serde_json::from_str(data)
-            .map_err(|e| ProviderError::new("provider_http", format!("SSE inválido: {e}")))?;
+            .map_err(|e| ProviderError::new("provider_http", format!("Invalid SSE response: {e}")))?;
         match value.get("type").and_then(|v| v.as_str()) {
             Some("response.output_text.delta") => {
                 if let Some(delta) = value.get("delta").and_then(|v| v.as_str()) {
@@ -480,7 +480,7 @@ fn parse_sse_text(raw: &str) -> Result<String> {
                     .get("error")
                     .and_then(|v| v.get("message"))
                     .and_then(|v| v.as_str())
-                    .unwrap_or("error del proveedor");
+                    .unwrap_or("provider error");
                 return Err(ProviderError::new("provider_http", message.to_owned()));
             }
             _ => {}
@@ -493,7 +493,7 @@ fn parse_sse_text(raw: &str) -> Result<String> {
         text = done;
     }
     if text.is_empty() {
-        return Err(ProviderError::new("provider_http", "Respuesta sin texto"));
+        return Err(ProviderError::new("provider_http", "The response contains no text"));
     }
     Ok(text)
 }
@@ -532,11 +532,11 @@ pub fn get_text(
     let text = response
         .body_mut()
         .read_to_string()
-        .map_err(|e| ProviderError::new("provider_http", format!("Respuesta inválida: {e}")))?;
+        .map_err(|e| ProviderError::new("provider_http", format!("Invalid response: {e}")))?;
     if text.len() > max_bytes {
         return Err(ProviderError::new(
             "preview_too_large",
-            format!("La previsualización supera {max_bytes} bytes."),
+            format!("The preview exceeds {max_bytes} bytes."),
         ));
     }
     Ok(text)
@@ -569,7 +569,7 @@ pub fn post_json(
     response
         .body_mut()
         .read_json()
-        .map_err(|e| ProviderError::new("provider_http", format!("Respuesta inválida: {e}")))
+        .map_err(|e| ProviderError::new("provider_http", format!("Invalid response: {e}")))
 }
 pub fn parse_scopes(value: Option<&str>) -> Vec<String> {
     value
@@ -580,7 +580,7 @@ pub fn parse_scopes(value: Option<&str>) -> Vec<String> {
 }
 pub fn store_json<T: Serialize>(store: &dyn CredentialStore, user: &str, value: &T) -> Result<()> {
     let raw = serde_json::to_string(value)
-        .map_err(|e| ProviderError::new("storage_error", format!("Serialización: {e}")))?;
+        .map_err(|e| ProviderError::new("storage_error", format!("Serialization: {e}")))?;
     store.set(user, &raw)
 }
 pub fn load_json<T: for<'de> Deserialize<'de>>(
@@ -591,7 +591,7 @@ pub fn load_json<T: for<'de> Deserialize<'de>>(
         None => Ok(None),
         Some(raw) => serde_json::from_str(&raw)
             .map(Some)
-            .map_err(|e| ProviderError::new("storage_error", format!("Credencial inválida: {e}"))),
+            .map_err(|e| ProviderError::new("storage_error", format!("Invalid credential: {e}"))),
     }
 }
 

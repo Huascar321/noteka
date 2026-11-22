@@ -23,10 +23,10 @@ pub(crate) const MIGRATION: &str = include_str!("../migrations/010.sql");
 pub(crate) fn reset_ddl() -> &'static str {
     MIGRATION
         .split_once("-- BEGIN RESETTABLE\n")
-        .expect("DDL incorporada")
+        .expect("built-in DDL")
         .1
         .split_once("-- END RESETTABLE")
-        .expect("DDL incorporada")
+        .expect("built-in DDL")
         .0
 }
 pub(crate) fn error(reason: &str) -> CoreError {
@@ -90,11 +90,11 @@ fn schema(c: &Connection) -> Result<Vec<SchemaRow>> {
 pub(crate) fn structure(c: &Connection) -> Result<()> {
     static EXPECTED: OnceLock<Vec<SchemaRow>> = OnceLock::new();
     let expected = EXPECTED.get_or_init(|| {
-        let c = Connection::open_in_memory().expect("SQLite en memoria");
+        let c = Connection::open_in_memory().expect("In-memory SQLite");
         c.execute_batch("CREATE TABLE workspace_meta(schema_version INTEGER);")
-            .expect("DDL incorporada");
-        c.execute_batch(MIGRATION).expect("DDL incorporada");
-        schema(&c).expect("Schema incorporado")
+            .expect("built-in DDL");
+        c.execute_batch(MIGRATION).expect("built-in DDL");
+        schema(&c).expect("built-in schema")
     });
     if &schema(c)? != expected {
         return Err(store::invalid("unsupported_index_schema"));

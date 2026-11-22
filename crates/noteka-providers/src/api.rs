@@ -8,7 +8,7 @@ pub const GEMINI_USER: &str = "gemini-api-key";
 
 pub fn set_key(store: &dyn CredentialStore, provider: &str, key: &str) -> Result<()> {
     if key.trim().is_empty() || key.len() > 512 || key.chars().any(char::is_control) {
-        return Err(ProviderError::validation("API key inválida"));
+        return Err(ProviderError::validation("Invalid API key"));
     }
     store.set(user(provider)?, key.trim())
 }
@@ -24,7 +24,7 @@ fn user(provider: &str) -> Result<&'static str> {
         "openai" => Ok(OPENAI_USER),
         "gemini" => Ok(GEMINI_USER),
         _ => Err(ProviderError::validation(
-            "Proveedor de API key desconocido",
+            "Unknown API key provider",
         )),
     }
 }
@@ -47,7 +47,7 @@ pub fn openai_chat(
     max_tokens: u32,
 ) -> Result<String> {
     let key = key(store, "openai")?
-        .ok_or_else(|| ProviderError::new("auth_required", "Configurá una API key de OpenAI"))?;
+        .ok_or_else(|| ProviderError::new("auth_required", "Configure an OpenAI API key"))?;
     let base = https_endpoint(
         std::env::var("NOTEKA_OPENAI_API_BASE").ok().as_deref(),
         "https://api.openai.com/v1",
@@ -62,7 +62,7 @@ pub fn openai_chat(
 
 pub fn gemini_chat(store: &dyn CredentialStore, model: &str, prompt: &str) -> Result<Value> {
     let key = key(store, "gemini")?
-        .ok_or_else(|| ProviderError::new("auth_required", "Configurá una API key de Gemini"))?;
+        .ok_or_else(|| ProviderError::new("auth_required", "Configure a Gemini API key"))?;
     let base = https_endpoint(
         std::env::var("NOTEKA_GEMINI_API_BASE").ok().as_deref(),
         "https://generativelanguage.googleapis.com/v1beta",

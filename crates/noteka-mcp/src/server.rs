@@ -22,7 +22,7 @@ impl ServerHandler for Server {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().build())
             .with_protocol_version(ProtocolVersion::V_2025_11_25)
             .with_server_info(Implementation::new("noteka-mcp",env!("CARGO_PKG_VERSION")))
-            .with_instructions("Workspace local fijo. Lectura por defecto; no retransmitas contenido a proveedores sin selección explícita. Cancelar no garantiza rollback; no reintentes mutaciones automáticamente.")
+            .with_instructions("Fixed local workspace. Access is read-only by default. Sharing content with providers requires explicit selection. Cancellation does not guarantee rollback. Do not retry mutations automatically.")
     }
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
         Cow::Owned(vec![
@@ -39,7 +39,7 @@ impl ServerHandler for Server {
         serde_json::from_value(
             json!({"tools":tools,"nextCursor":next_cursor,"resultType":"complete"}),
         )
-        .map_err(|_| ErrorData::internal_error("Catálogo inválido.", None))
+        .map_err(|_| ErrorData::internal_error("Invalid catalog.", None))
     }
     async fn list_resources(
         &self,
@@ -48,11 +48,11 @@ impl ServerHandler for Server {
     ) -> Result<ListResourcesResult, ErrorData> {
         if request.is_some_and(|p| p.cursor.is_some()) {
             return Err(ErrorData::invalid_params(
-                "Recurso sin páginas adicionales.",
+                "This resource has no more pages.",
                 None,
             ));
         }
-        serde_json::from_value(json!({"resources":[{"uri":URI,"name":"Catálogo de operaciones y política local","mimeType":"application/json"}],"resultType":"complete"})).map_err(|_|ErrorData::internal_error("Recurso inválido.",None))
+        serde_json::from_value(json!({"resources":[{"uri":URI,"name":"Operation catalog and local policy","mimeType":"application/json"}],"resultType":"complete"})).map_err(|_|ErrorData::internal_error("Invalid resource.",None))
     }
     async fn read_resource(
         &self,
@@ -60,9 +60,9 @@ impl ServerHandler for Server {
         _: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
         if request.uri != URI {
-            return Err(ErrorData::invalid_params("URI no admitida.", None));
+            return Err(ErrorData::invalid_params("Unsupported URI.", None));
         }
-        let result:ReadResourceResult=serde_json::from_value(json!({"contents":[{"uri":URI,"mimeType":"application/json","text":self.catalog.resource}],"resultType":"complete"})).map_err(|_|ErrorData::internal_error("Recurso inválido.",None))?;
+        let result:ReadResourceResult=serde_json::from_value(json!({"contents":[{"uri":URI,"mimeType":"application/json","text":self.catalog.resource}],"resultType":"complete"})).map_err(|_|ErrorData::internal_error("Invalid resource.",None))?;
         Ok(result.into())
     }
     async fn call_tool(
@@ -74,10 +74,10 @@ impl ServerHandler for Server {
             .catalog
             .names
             .get(request.name.as_ref())
-            .ok_or_else(|| ErrorData::invalid_params("Herramienta desconocida.", None))?
+            .ok_or_else(|| ErrorData::invalid_params("Unknown tool.", None))?
             .clone();
         if request.input_responses.is_some() || request.request_state.is_some() {
-            return Err(ErrorData::invalid_params("Extensión no admitida.", None));
+            return Err(ErrorData::invalid_params("Unsupported extension.", None));
         }
         let state = self
             .shared

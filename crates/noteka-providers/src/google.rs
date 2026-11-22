@@ -38,7 +38,7 @@ fn client() -> Result<(String, String)> {
         .ok_or_else(|| {
             ProviderError::new(
                 "google_client_missing",
-                "Configurá NOTEKA_GOOGLE_CLIENT_ID con un cliente OAuth de escritorio",
+                "Set NOTEKA_GOOGLE_CLIENT_ID to a desktop OAuth client ID",
             )
         })?;
     let secret = std::env::var("NOTEKA_GOOGLE_CLIENT_SECRET").unwrap_or_default();
@@ -118,13 +118,13 @@ pub fn login(store: &dyn CredentialStore) -> Result<Session> {
         &challenge,
         false,
     );
-    eprintln!("Abrí esta URL para autorizar Google Drive:\n{url}");
+    eprintln!("Open this URL to authorize Google Drive:\n{url}");
     let _ = open_browser(&url);
     let callback = wait_callback(port, "/auth/callback", &state, Duration::from_secs(900))?;
     if callback.issued_client_id.is_some() {
         return Err(ProviderError::new(
             "callback_error",
-            "Callback Google inesperado",
+            "Unexpected Google callback",
         ));
     }
     let token = exchange_code(
@@ -152,7 +152,7 @@ pub fn login(store: &dyn CredentialStore) -> Result<Session> {
 /// separada para no pisar la identidad obtenida por `login`.
 pub fn pick(store: &dyn CredentialStore) -> Result<Value> {
     let identity: Session = load_json(store, USER)?
-        .ok_or_else(|| ProviderError::new("auth_required", "Iniciá sesión con Google"))?;
+        .ok_or_else(|| ProviderError::new("auth_required", "Sign in with Google"))?;
     let (client_id, client_secret) = client()?;
     let state = random_state();
     let verifier = pkce_verifier();
@@ -168,19 +168,19 @@ pub fn pick(store: &dyn CredentialStore) -> Result<Value> {
         &challenge,
         true,
     );
-    eprintln!("Abrí Google Picker para elegir archivos:\n{url}");
+    eprintln!("Open Google Picker to choose files:\n{url}");
     let _ = open_browser(&url);
     let callback = wait_callback(port, "/auth/callback", &state, Duration::from_secs(900))?;
     if callback.picked_file_ids.is_empty() {
         return Err(ProviderError::new(
             "picker_empty",
-            "Google Picker no devolvió archivos seleccionados",
+            "Google Picker returned no selected files",
         ));
     }
     if callback.picked_file_ids.len() > MAX_PICKED {
         return Err(ProviderError::new(
             "picker_limit",
-            format!("Seleccioná como máximo {MAX_PICKED} archivos"),
+            format!("Select up to {MAX_PICKED} files"),
         ));
     }
     let token = exchange_code(
@@ -216,7 +216,7 @@ pub fn selected(store: &dyn CredentialStore) -> Result<Value> {
     let mut picker: PickerSession = load_json(store, PICKER_USER)?.ok_or_else(|| {
         ProviderError::new(
             "picker_required",
-            "No hay archivos seleccionados; ejecutá google pick",
+            "No files selected. Run google pick",
         )
     })?;
     let token = picker_access_token(store, &mut picker)?;
@@ -229,13 +229,13 @@ pub fn selected(store: &dyn CredentialStore) -> Result<Value> {
 pub fn preview(store: &dyn CredentialStore, file_id: &str) -> Result<Value> {
     let id = file_id.trim();
     if id.is_empty() || id.len() > 2048 {
-        return Err(ProviderError::validation("file_id inválido"));
+        return Err(ProviderError::validation("Invalid file_id"));
     }
     let id = id.to_owned();
     let mut picker: PickerSession = load_json(store, PICKER_USER)?.ok_or_else(|| {
         ProviderError::new(
             "picker_required",
-            "No hay una selección Picker; ejecutá google pick",
+            "No Picker selection. Run google pick",
         )
     })?;
     let token = picker_access_token(store, &mut picker)?;
@@ -252,7 +252,7 @@ pub fn preview(store: &dyn CredentialStore, file_id: &str) -> Result<Value> {
     let export = preview_export_mime(mime).ok_or_else(|| {
         ProviderError::new(
             "preview_unsupported",
-            "Este tipo de archivo no tiene preview embebido; abrila en Google Drive.",
+            "This file type has no embedded preview. Open it in Google Drive.",
         )
     })?;
     let text = get_text(
@@ -302,7 +302,7 @@ fn exchange_code(
 fn exchange(url: &str, form: &[(&str, &str)]) -> Result<TokenReply> {
     let value = post_form(url, form, Duration::from_secs(30))?;
     serde_json::from_value(value)
-        .map_err(|e| ProviderError::new("auth_http", format!("Token inválido: {e}")))
+        .map_err(|e| ProviderError::new("auth_http", format!("Invalid token: {e}")))
 }
 fn enrich(mut oauth: OAuthSession) -> Result<Session> {
     let value = get_json(
@@ -315,7 +315,7 @@ fn enrich(mut oauth: OAuthSession) -> Result<Session> {
     if oauth.subject.is_empty() {
         return Err(ProviderError::new(
             "google_identity",
-            "Google no devolvió sub",
+            "Google did not return a sub claim",
         ));
     }
     Ok(Session { oauth })
@@ -346,14 +346,14 @@ pub fn logout(store: &dyn CredentialStore) -> Result<()> {
 }
 pub fn access_token(store: &dyn CredentialStore) -> Result<String> {
     let mut session: Session = load_json(store, USER)?
-        .ok_or_else(|| ProviderError::new("auth_required", "Iniciá sesión con Google"))?;
+        .ok_or_else(|| ProviderError::new("auth_required", "Sign in with Google"))?;
     if !session.oauth.expired() {
         return Ok(session.oauth.access_token);
     }
     let refresh = session.oauth.refresh_token.clone().ok_or_else(|| {
         ProviderError::new(
             "auth_required",
-            "La sesión Google expiró; volvé a iniciar sesión",
+            "Your Google session expired. Sign in again",
         )
     })?;
     let (client_id, client_secret) = client()?;
@@ -381,7 +381,7 @@ fn picker_access_token(store: &dyn CredentialStore, picker: &mut PickerSession) 
     let refresh = picker.oauth.refresh_token.clone().ok_or_else(|| {
         ProviderError::new(
             "auth_required",
-            "La selección de Drive expiró; volvé a ejecutar google pick",
+            "Your Drive selection expired. Run google pick again",
         )
     })?;
     let (client_id, client_secret) = client()?;

@@ -35,7 +35,7 @@ pub(crate) fn validate_note_links(
                 |r| r.get(0),
             )?;
             if tags > 1 {
-                return Err(CoreError::validation("Un Goal admite un solo tag directo."));
+                return Err(CoreError::validation("A goal supports only one direct tag."));
             }
         } else if previous
             .and_then(|p| p.get("goal"))
@@ -44,7 +44,7 @@ pub(crate) fn validate_note_links(
             let linked: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM entities WHERE kind='note' AND json_extract(payload,'$.milestone.goal_id')=?1)", [id], |r| r.get(0))?;
             if linked {
                 return Err(CoreError::validation(
-                    "El Goal tiene hitos vinculados; no se puede quitar su tipo.",
+                    "This goal has linked milestones. Its type cannot be removed.",
                 ));
             }
         }
@@ -59,14 +59,14 @@ pub(crate) fn validate_note_links(
             .optional()?;
         let Some((kind, payload, archived)) = target else {
             return Err(CoreError::validation(
-                "El Goal del hito no existe en este workspace.",
+                "The milestone's goal does not exist in this workspace.",
             ));
         };
         let goal: NoteFields = serde_json::from_str(&payload)
-            .map_err(|_| CoreError::validation("El destino no es un Goal interpretable."))?;
+            .map_err(|_| CoreError::validation("The target could not be read as a goal."))?;
         if kind != "note" || goal.goal.is_none() || validate_note_fields(&goal).is_err() {
             return Err(CoreError::validation(
-                "El destino del hito debe ser un Goal.",
+                "The milestone target must be a goal.",
             ));
         }
         let old_id = previous
@@ -76,7 +76,7 @@ pub(crate) fn validate_note_links(
             && (archived.is_some() || goal.source.as_ref().is_some_and(|s| s.archived))
         {
             return Err(CoreError::validation(
-                "No se puede asignar un hito nuevo a un Goal archivado.",
+                "A new milestone cannot be assigned to an archived goal.",
             ));
         }
         context.observe(conn, ObjectKind::Entity, &[goal_id])?;
@@ -96,7 +96,7 @@ pub(crate) fn validate_tag_link(
     {
         let other: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM relations WHERE source_id=?1 AND kind='tag' AND target_id<>?2)", params![source.id,target.id], |r| r.get(0))?;
         if other {
-            return Err(CoreError::validation("Un Goal admite un solo tag directo."));
+            return Err(CoreError::validation("A goal supports only one direct tag."));
         }
     }
     Ok(())
@@ -114,7 +114,7 @@ pub(crate) fn is_goal_view(view: HomeView) -> bool {
     )
 }
 fn exceeded(name: &str, maximum: usize) -> CoreError {
-    let mut error = CoreError::validation("Consulta Goals excede el límite; acotá el conjunto.");
+    let mut error = CoreError::validation("The Goals query exceeds the limit. Narrow the selection.");
     error.details = serde_json::json!({"limit":name,"maximum":maximum});
     error
 }
@@ -286,12 +286,12 @@ impl Workspace {
         let limit = input.limit.unwrap_or(50);
         if !(1..=100).contains(&limit) {
             return Err(CoreError::validation(
-                "Home limit debe estar entre 1 y 100.",
+                "The Home limit must be between 1 and 100.",
             ));
         }
         if input.goal_id.is_some() && input.view != HomeView::MilestonesAll {
             return Err(CoreError::validation(
-                "goal_id sólo se admite en milestones_all.",
+                "goal_id is supported only in milestones_all.",
             ));
         }
         let tx = self.conn.unchecked_transaction()?;
@@ -301,7 +301,7 @@ impl Workspace {
             })?;
         let tz: chrono_tz::Tz = timezone
             .parse()
-            .map_err(|_| CoreError::validation("Zona de workspace inválida."))?;
+            .map_err(|_| CoreError::validation("Invalid workspace time zone."))?;
         let scope = format!(
             "goals-v1:{workspace_id}:{:x}",
             Sha256::digest(
@@ -315,7 +315,7 @@ impl Workspace {
             .as_ref()
             .map(|s| {
                 if s.len() > 2048 {
-                    return Err(CoreError::validation("Cursor Home excede 2 KiB."));
+                    return Err(CoreError::validation("The Home cursor exceeds 2 KiB."));
                 }
                 Ok(serde_json::from_str(s)?)
             })
@@ -338,7 +338,7 @@ impl Workspace {
                 || cursor.offset % limit != 0
             {
                 return Err(CoreError::validation(
-                    "Cursor Goals incompatible con workspace, vista, día, Goal o página.",
+                    "The Goals cursor does not match the workspace, view, date, goal or page.",
                 ));
             }
             cursor.offset
@@ -367,7 +367,7 @@ impl Workspace {
             .collect::<BTreeSet<_>>();
         if let Some(id) = &input.goal_id {
             if uuid::Uuid::parse_str(id).is_err() {
-                return Err(CoreError::validation("Goal inválido."));
+                return Err(CoreError::validation("Invalid goal."));
             }
             referenced_goals.insert(id.clone());
         }
@@ -380,7 +380,7 @@ impl Workspace {
                 .is_none()
             {
                 return Err(CoreError::validation(
-                    "El filtro requiere un Goal existente.",
+                    "The filter requires an existing goal.",
                 ));
             }
         }
@@ -433,14 +433,14 @@ impl Workspace {
             let (Some(from), Some(to)) = (sources.get(&edge.source), sources.get(&edge.target))
             else {
                 return Err(CoreError::validation(
-                    "Relación Goals sin extremo recuperable.",
+                    "A goal relation has a missing endpoint.",
                 ));
             };
             if edge.kind == "project" {
                 if !matches!(from.reference.kind, EntityKind::Note | EntityKind::Task)
                     || to.reference.kind != EntityKind::Project
                 {
-                    return Err(CoreError::validation("Relación de proyecto incompatible."));
+                    return Err(CoreError::validation("Incompatible project relation."));
                 }
                 if goal_ids.contains(&edge.source) {
                     goal_projects
@@ -461,7 +461,7 @@ impl Workspace {
                 }
             } else if edge.kind == "tag" && goal_ids.contains(&edge.source) {
                 if to.reference.kind != EntityKind::Tag {
-                    return Err(CoreError::validation("Relación de tag incompatible."));
+                    return Err(CoreError::validation("Incompatible tag relation."));
                 }
                 goal_tags
                     .entry(edge.source.clone())
@@ -783,7 +783,7 @@ impl Workspace {
                     let tag = sources.get(&id).map(|s| s.reference.clone());
                     let label = tag
                         .as_ref()
-                        .map_or("Sin tag", |t| t.title.as_str())
+                        .map_or("No tag", |t| t.title.as_str())
                         .to_owned();
                     group(&format!("tag:{id}"), &label, ids, tag)
                 })

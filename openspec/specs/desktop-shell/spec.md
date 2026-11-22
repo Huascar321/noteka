@@ -436,7 +436,7 @@ La recuperación SHALL acreditar tags con manifiesto/CSV y propiedades originale
 
 ### Requirement: Movimiento de tarjetas de Projects Board
 
-Projects Board SHALL permitir arrastrar una tarjeta antes de otra o al final de una columna, tanto dentro de su estado como entre estados. MUST ofrecer alternativa de teclado con elección de estado/posición, indicadores y estado de guardado/error, sin iniciar un movimiento desde datos de arrastre externos ni impedir abrir el proyecto o sus referencias.
+Projects Board SHALL permitir arrastrar una tarjeta antes de otra o al final de una columna, tanto dentro de su estado como entre estados. MUST ofrecer alternativa de teclado con elección de estado/posición, indicadores de destino, estado ocupado accesible y errores de guardado, sin iniciar un movimiento desde datos de arrastre externos ni impedir abrir el proyecto o sus referencias.
 
 #### Scenario: Orden y estado
 - **WHEN** se suelta un proyecto en una posición válida de Board o se confirma Mover con teclado
@@ -445,6 +445,16 @@ Projects Board SHALL permitir arrastrar una tarjeta antes de otra o al final de 
 #### Scenario: Cancelación o página incompleta
 - **WHEN** se cancela el arrastre, se cierra el diálogo o el tablero es una página parcial/no interpretable
 - **THEN** no se inicia una escritura y la limitación se informa; el resto de navegación conserva sus guardias
+
+#### Scenario: Levantar la tarjeta y seguir el puntero
+
+- **WHEN** el usuario arrastra una tarjeta más allá del umbral del gesto
+- **THEN** la tarjeta completa sigue al puntero desde su punto de agarre y deja visible el origen. La elevación aparece suavemente y es inmediata con movimiento reducido. La vista previa permite detectar las columnas y se retira al cancelar o soltar.
+
+#### Scenario: Mover sin avisos de guardado
+
+- **WHEN** se guarda la nueva posición
+- **THEN** Board expone su estado ocupado durante la operación y refleja el resultado en la columna, omitiendo los textos de guardado en curso y de posición guardada. Un fallo muestra el error.
 
 ### Requirement: Persistencia atómica del orden de proyectos
 
@@ -608,12 +618,12 @@ Home y las páginas que reutilizan sus secciones SHALL omitir contadores/fechas 
 
 ### Requirement: Página Notes del menú lateral
 
-Notes SHALL abrir una página amplia con icono sobre el título, navegación Inbox/Fav./All/Tags, New Note y vistas Notes/Inbox/Fav./Clips/Voice/Journal/Meetings/All. Inbox MUST listar notas activas sin Project local; Unclassified conserva biblioteca sin Tag/Project/People. MUST iniciar Notes, mostrar filas con relaciones, tipo y antigüedad reales y mantener breadcrumb Home → Notes, captura/apertura protegidas y acciones textuales de ancho completo. All conserva acceso a todas las notas activas.
+Notes SHALL abrir con icono sobre el título, New Note, navegación Inbox/Fav./All/Tags y vistas Notes/Inbox/Fav./Clips/Voice/Journal/Meetings/All. En Home y Notes, Inbox MUST listar las notas activas sin Project y ser la única vista de clasificación por proyecto. Notes MUST iniciar en Notes y mostrar relaciones, tipo y antigüedad, breadcrumb Home → Notes, captura y apertura protegidas y acciones textuales de ancho completo. All incluye todas las notas activas.
 
 #### Scenario: Composición y vistas locales
 
 - **WHEN** se abre Notes desde el menú lateral y se alternan sus vistas
-- **THEN** aparece Notes inicialmente y se muestran sólo resultados de la consulta vigente, con iconos y relaciones locales, sin listado técnico paralelo ni recursos remotos
+- **THEN** se abre una página amplia en Notes y se muestran sólo resultados de la consulta vigente, con iconos y relaciones locales, sin listado técnico paralelo ni recursos remotos
 
 #### Scenario: Paginación y captura
 
@@ -624,6 +634,11 @@ Notes SHALL abrir una página amplia con icono sobre el título, navegación Inb
 
 - **WHEN** se actualiza mediante ⌘R/Ctrl+R/F5 o se abandona la página durante una lectura
 - **THEN** se conservan las vistas sin recargar el WebView, un diálogo/bloqueo impide iniciar la actualización y las respuestas de una instancia anterior no reemplazan la pantalla actual ni sus borradores
+
+#### Scenario: Clasificar desde Inbox
+
+- **WHEN** se selecciona Inbox en Home o en Notes y una nota activa tiene vínculos Tag o People pero carece de Project
+- **THEN** el selector omite Unclassified y la nota aparece en Inbox, desaparece al vincularla a un proyecto y vuelve al quitar el último proyecto
 
 ### Requirement: Tags integrado en la página Notes
 
@@ -639,7 +654,7 @@ La página Notes SHALL presentar Tags debajo, con Recent inicial y vistas Fav./A
 
 ### Requirement: Página Projects del menú lateral
 
-Projects SHALL abrir una página amplia con icono propio sobre título, Nav, By Tag/By People, New Project y vistas Active/Planned/Board/Deadlines/Completed/On Hold. MUST iniciar Active con grupos Doing/Ongoing, filas con referencias y progreso locales, breadcrumb Home → Projects, apertura/captura protegidas y acciones textuales de ancho completo. Board conserva movimiento atómico existente; actualizar conserva vista sin recargar la aplicación.
+Projects SHALL abrir una página amplia con icono propio sobre título, Nav, By Tag/By People, New Project y vistas Board/Active/Planned/Deadlines/Completed/On Hold. MUST iniciar Active con grupos Doing/Ongoing, filas con referencias y progreso locales, breadcrumb Home → Projects, apertura/captura protegidas y acciones textuales de ancho completo. Board conserva movimiento atómico existente; actualizar conserva vista sin recargar la aplicación.
 
 #### Scenario: Composición y vistas reales
 - **WHEN** se abre Projects y se alternan sus vistas en cualquiera de los temas
@@ -652,6 +667,11 @@ Projects SHALL abrir una página amplia con icono propio sobre título, Nav, By 
 #### Scenario: Lectura y salida protegidas
 - **WHEN** falla una lectura, llega una respuesta después de salir o se actualiza con un diálogo/bloqueo
 - **THEN** se ofrece reintento sin fingir ausencia, se descartan respuestas anteriores y el bloqueo no inicia actualización ni pierde borradores; el listener se retira al desmontar
+
+#### Scenario: Primera opción de navegación
+
+- **WHEN** se recorren las pestañas o se abre Nav
+- **THEN** Board aparece primero y las demás opciones mantienen su orden relativo
 
 ### Requirement: Consultas de proyectos por pausa y relación
 
@@ -669,7 +689,7 @@ Rust SHALL ofrecer On Hold y proyectos agrupados por tag o persona en home.query
 
 El escritorio SHALL presentar Tags lateral con icono sobre título, breadcrumb
 Home → Tags, Nav a Tasks/Notes/Projects, captura New Tag y Recent inicial. SHALL
-ofrecer Recent, Fav., A-Z, Types y Table con identidades originales, última nota
+ofrecer Types, Recent, Fav., A-Z y Table con identidades originales, última nota
 relacionada y clasificación disponibles. New page y Load more SHALL ocupar su
 fila completa, acumular páginas y conservar las guardias de captura/navegación.
 
@@ -683,6 +703,11 @@ fila completa, acumular páginas y conservar las guardias de captura/navegación
 - **THEN** las dos primeras preparan una captura sin guardar automáticamente y
   la última acumula la página siguiente; navegar con cambios pendientes conserva
   Guardar/Descartar/Cancelar
+
+#### Scenario: Primera opción de navegación
+
+- **WHEN** se recorren las pestañas o se abre Nav
+- **THEN** Types aparece primero y las demás opciones mantienen su orden relativo
 
 ### Requirement: Tabla y actualización de la página Tags
 
@@ -1003,8 +1028,7 @@ El escritorio SHALL presentar sus etiquetas, botones, nombres accesibles,
 estados vacíos, ayuda y mensajes propios en inglés. MUST preservar contenidos,
 títulos, valores importados e identidades del workspace en su idioma original;
 la traducción de presentación no convierte valores persistentes ni altera
-contratos del núcleo. Los mensajes diagnósticos originales del núcleo se
-conservan como detalle cuando no hay una traducción acreditada.
+contratos del núcleo. Las validaciones y los diagnósticos propios de Noteka MUST estar en inglés en el punto donde se generan.
 
 #### Scenario: Interfaz y contenido en distintos idiomas
 - **WHEN** se abren Home, secciones, buscadores, Settings, editor y herramientas sobre datos con títulos en español
@@ -1013,6 +1037,11 @@ conservan como detalle cuando no hay una traducción acreditada.
 #### Scenario: Guardias conservadas
 - **WHEN** una navegación o cierre requiere resolver un borrador o falla una operación
 - **THEN** las acciones Save and continue, Discard y Cancel mantienen las guardias y el buffer, con estado de interfaz en inglés y diagnóstico disponible
+
+#### Scenario: Título de tarea vacío
+
+- **WHEN** se intenta guardar una tarea con el título vacío
+- **THEN** la interfaz muestra en inglés el requisito de longitud, conserva el borrador y permite corregirlo
 
 ### Requirement: Tema de apariencia del sistema
 

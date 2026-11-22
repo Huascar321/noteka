@@ -67,11 +67,11 @@ def row_title(row: dict[str, str], db: str) -> str:
         if value:
             return value[:240]
     if db == "Tasks":
-        return "Tarea sin título (Notion)"
+        return "Untitled task (Notion)"
     for key, value in row.items():
         if key not in {"Created", "Edited", "Created By", "Edited By", "My Day", "Shopping List", "Priority", "Status"} and value.strip():
             return value.strip()[:240]
-    return f"Sin título (Notion · {db})"
+    return f"Untitled (Notion · {db})"
 
 def date_value(value: str) -> str | None:
     value = (value or "").strip()
@@ -403,7 +403,7 @@ class Importer:
         values = [(key, value) for key, value in row.items() if key != "Name" and value.strip()]
         if not values:
             return
-        props = [block("heading", content=[text_node("Propiedades de Notion")], attrs={"level": 3})]
+        props = [block("heading", content=[text_node("Notion properties")], attrs={"level": 3})]
         props.append(list_block("bullet_list", [(f"{key}: {value}", None) for key, value in values]))
         page.blocks = (props + page.blocks)[:BLOCK_LIMIT]
         page.extra_fields = dict(values)
@@ -436,7 +436,7 @@ class Importer:
                 if self.notes_by_db_title.get((db, norm(title))):
                     continue
                 # Fila sin página Markdown: una nota conserva todas sus propiedades.
-                blocks = [block("heading", content=rich_text("Propiedades de Notion"), attrs={"level": 3})]
+                blocks = [block("heading", content=rich_text("Notion properties"), attrs={"level": 3})]
                 props = [(key, value) for key, value in row.items() if key != "Name" and value.strip()]
                 if props:
                     blocks.append(list_block("bullet_list", [(f"{key}: {value}", None) for key, value in props]))

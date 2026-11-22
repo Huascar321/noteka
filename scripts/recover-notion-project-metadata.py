@@ -83,8 +83,16 @@ def main():
             raise ValueError("Colección exportada ambigua")
         rows = list(csv.DictReader(csv_paths[0].open(encoding="utf-8-sig", newline="")))
         items = [i for i in manifest["items"] if i["kind"] == kind]
-        fallback = "Tarea sin título (Notion)" if kind == "task" else "Proyecto sin título (Notion)"
-        if len(rows) != len(items) or any(normalized(i["title"]) != normalized(r["Name"][:240] or fallback) for i, r in zip(items, rows)):
+        # Old manifests used Spanish placeholders. Compare by title only for named rows.
+        fallback_titles = (
+            {"Tarea sin título (Notion)", "Untitled task (Notion)"} if kind == "task"
+            else {"Proyecto sin título (Notion)", "Sin título (Notion · Projects)", "Untitled (Notion · Projects)"}
+        )
+        if len(rows) != len(items) or any(
+            normalized(item["title"]) != normalized(row["Name"][:240]) if row["Name"]
+            else item["title"] not in fallback_titles
+            for item, row in zip(items, rows)
+        ):
             raise ValueError("La secuencia completa no coincide con el importador original")
         pages = []
         for item in manifest["items"]:

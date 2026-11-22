@@ -15,8 +15,9 @@
     oncreate: (seed?: Record<string, unknown>) => Promise<void>; onnavigate: () => Promise<void>;
   } = $props();
   const views: { id: HomeView; label: string; icon: string }[] = [
+    { id: 'tags_types', label: 'Types', icon: 'shapes' },
     { id: 'tags_recent', label: 'Recent', icon: 'clock' }, { id: 'tags_favorites', label: 'Fav.', icon: 'star' },
-    { id: 'tags_alphabetical', label: 'A-Z', icon: 'list' }, { id: 'tags_types', label: 'Types', icon: 'shapes' },
+    { id: 'tags_alphabetical', label: 'A-Z', icon: 'list' },
   ];
   const page = $derived(readState?.page);
   let tableMode = $state(false);

@@ -9,7 +9,7 @@
   import ProjectDeadlineCalendar from './ProjectDeadlineCalendar.svelte';
   import { homeGroupLabel, type HomeReadState } from './home-reads';
   import HomeReadStatus from './HomeReadStatus.svelte';
-  import type { HomeView, HomeGroup, ProjectState } from './contracts.generated';
+  import type { HomeView, HomeGroup, HomeItem, ProjectState } from './contracts.generated';
   import { boardIsComplete, moveProject, type ProjectPlacement } from './project-board';
   import { slidingTabs } from './sliding-tabs';
   let { workspace, active = true, readState, onview, onnext, onretry, onopen, oncreate, onnavigate, onmoved, pageMode = false, standalone = false, ongroupcreate }: {
@@ -20,9 +20,9 @@
     oncreate: (seed?: Record<string, unknown>) => Promise<void>; onnavigate: () => Promise<void>;
   } = $props();
   const views: { id: HomeView; label: string; icon: string }[] = [
+    { id: 'projects_board', label: 'Board', icon: 'columns' },
     { id: 'projects_active', label: 'Active', icon: 'forward' },
     { id: 'projects_planned', label: 'Planned', icon: 'briefcase' },
-    { id: 'projects_board', label: 'Board', icon: 'columns' },
   ];
   const definitions: { state: ProjectState; label: string }[] = [
     { state: 'planned', label: 'Planned' }, { state: 'doing', label: 'Doing' },
@@ -36,10 +36,14 @@
   let board = $state<HTMLElement>();
   let alive = true;
   let moving = $state(false);
-  let draggedId = $state<string | null>(null);
+  type CardGesture = {
+    id: number; item: HomeItem; startX: number; startY: number;
+    gripX: number; gripY: number; width: number;
+  };
+  let pointer: CardGesture | null = null;
+  let preview = $state.raw<CardGesture | null>(null);
+  let previewX = $state(0), previewY = $state(0);
   let destination = $state<{ state: ProjectState; beforeId: string | null } | null>(null);
-  let pointer: { id: number; projectId: string; x: number; y: number; started: boolean } | null = null;
-  let ghost = $state<{ x: number; y: number; title: string } | null>(null);
   let suppressClick = false;
   let dialogId = $state<string | null>(null);
   let moveAnchor = $state<HTMLElement | null>(null);
@@ -52,25 +56,34 @@
   const dialogProject = $derived(page?.items.find(row => row.entity.id === dialogId));
   const dialogPeers = $derived(page?.items.filter(row => row.metadata.state === dialogState && row.entity.id !== dialogId) ?? []);
   onDestroy(() => { alive = false; });
-  $effect(() => { if (!active || readState?.view !== 'projects_board') { endDrag(); dialogId = null; } });
+  $effect(() => { if (!available) endDrag(); if (!active || readState?.view !== 'projects_board') dialogId = null; });
   function modal(node: HTMLDialogElement) {
     const previous = document.activeElement as HTMLElement | null;
     node.showModal(); node.querySelector<HTMLElement>('[data-cancel]')?.focus();
     return { destroy() { if (previous?.isConnected) previous.focus(); else root?.querySelector<HTMLButtonElement>('h2 button, .home-tabs [aria-pressed="true"]')?.focus(); } };
   }
-  function endDrag() { pointer = null; draggedId = null; destination = null; ghost = null; }
-  function startPointer(id: string, event: PointerEvent) {
+  function showPreview(node: HTMLElement) {
+    // The top layer keeps viewport coordinates even inside a scrolling or transformed pane.
+    node.showPopover?.();
+  }
+  function endDrag() { pointer = null; preview = null; destination = null; }
+  function startPointer(item: HomeItem, event: PointerEvent) {
     if (!available || moving || pointer || event.button !== 0 || event.pointerType === 'touch') return;
-    pointer = { id: event.pointerId, projectId: id, x: event.clientX, y: event.clientY, started: false };
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    pointer = { id: event.pointerId, item, startX: event.clientX, startY: event.clientY,
+      gripX: event.clientX - rect.left, gripY: event.clientY - rect.top, width: rect.width };
   }
   function movePointer(event: PointerEvent) {
     if (!pointer || event.pointerId !== pointer.id) return;
     if (!available || moving || event.buttons !== 1) { endDrag(); return; }
-    if (!pointer.started && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 6) return;
-    if (!pointer.started) { pointer.started = true; draggedId = pointer.projectId; moveError = ''; message = ''; }
+    if (!preview) {
+      if (Math.hypot(event.clientX - pointer.startX, event.clientY - pointer.startY) < 6) return;
+      preview = pointer;
+      moveError = ''; message = '';
+    }
     event.preventDefault();
-    const title = page?.items.find(row => row.entity.id === pointer?.projectId)?.entity.title ?? 'Project';
-    ghost = { x: event.clientX, y: event.clientY, title };
+    previewX = event.clientX - pointer.gripX;
+    previewY = event.clientY - pointer.gripY;
     const target = document.elementFromPoint(event.clientX, event.clientY);
     const column = target?.closest<HTMLElement>('.project-column[data-project-state]');
     if (!column || !board?.contains(column)) { destination = null; return; }
@@ -81,7 +94,7 @@
   function finishPointer(event: PointerEvent) {
     if (!pointer) { if (suppressClick) window.setTimeout(() => { suppressClick = false; }, 0); return; }
     if (event.pointerId !== pointer.id) return;
-    const id = pointer.projectId, started = pointer.started, target = destination;
+    const id = pointer.item.entity.id, started = !!preview, target = destination;
     endDrag();
     if (!started) return;
     suppressClick = true;
@@ -106,7 +119,7 @@
       if (!alive || !active) return;
       dialogId = null;
       await onmoved();
-      if (alive) message = saved ? `Position saved in ${definitions.find(column => column.state === placement.state)?.label ?? placement.state}.` : "The position did not change.";
+      if (alive && !saved) message = "The position did not change.";
     } catch (error) {
       if (alive) {
         moveError = `${error instanceof Error ? error.message : String(error)} Saving was not retried. Review the board before moving again.`;
@@ -117,7 +130,7 @@
   function create(state: ProjectState = 'planned') { return oncreate({ state }); }
 </script>
 
-<svelte:window onpointermove={movePointer} onpointerup={finishPointer} onpointercancel={endDrag} onblur={endDrag} onclickcapture={cancelClick} onkeydown={(event) => { if (event.key === 'Escape') { if (pointer?.started) suppressClick = true; endDrag(); } }} />
+<svelte:window onpointermove={movePointer} onpointerup={finishPointer} onpointercancel={endDrag} onblur={endDrag} onclickcapture={cancelClick} onkeydown={(event) => { if (event.key === 'Escape') { if (preview) suppressClick = true; endDrag(); } }} />
 
 <section class="home-section home-tasks home-projects" class:task-page-projects={pageMode} class:tasks-page-section={standalone} data-home-section="project" aria-label="Projects" aria-busy={readState?.busy ?? true} bind:this={root}>
   {#if standalone}
@@ -137,7 +150,6 @@
   {#if page}
     {#if page.unavailable_count}<p class="home-unavailable">{page.unavailable_count} projects with uninterpretable metadata for this view.</p>{/if}
     {#if readState?.view === 'projects_board' && !boardIsComplete(page)}<p class="home-unavailable">To move cards, the board must show all its projects (up to 100) with available metadata.</p>{/if}
-    {#if moving}<p class="project-move-status" role="status">Saving position…</p>{/if}
     {#if message}<p class="project-move-status" role="status">{message}</p>{/if}
     {#if moveError && !dialogId}<p class="error" role="alert">{moveError}</p>{/if}
     {#if pageMode && readState?.view !== 'projects_board'}
@@ -170,24 +182,30 @@
           {#each page.items.filter(row => !definitions.some(c => c.state === row.metadata.state)) as row (row.entity.id)}<TaskPageProjectRow item={row} {onopen} />{/each}
         {/if}
       </div>
-    {:else}<div bind:this={board} class="project-board" class:project-is-dragging={draggedId !== null} role="region" aria-label="Projects board" aria-busy={moving}>
+    {:else}<div bind:this={board} class="project-board" class:project-is-dragging={!!preview} role="region" aria-label="Projects board" aria-busy={moving}>
       {#each columns as column (column.state)}
       <section class="project-column" class:project-column-destination={destination?.state === column.state} data-project-state={column.state} aria-label={column.label}>
         <h3><span class="project-state-pill"><span class="project-state-dot" aria-hidden="true"></span>{column.label}</span></h3>
-        <div class="project-column-cards">{#each page.items.filter(row => row.metadata.state === column.state) as row (row.entity.id)}<HomeProjectCard item={row} {onopen} movable={available} {moving} dragging={draggedId === row.entity.id} dropBefore={destination?.beforeId === row.entity.id} onmove={() => openMove(row.entity.id)} onpointerstart={(event) => startPointer(row.entity.id, event)} onclickcapture={cancelClick} />{/each}</div>
+        <div class="project-column-cards">{#each page.items.filter(row => row.metadata.state === column.state) as row (row.entity.id)}<HomeProjectCard item={row} {onopen} movable={available} {moving} dragging={preview?.item.entity.id === row.entity.id} dropBefore={destination?.beforeId === row.entity.id} onmove={() => openMove(row.entity.id)} onpointerstart={(event) => startPointer(row, event)} onclickcapture={cancelClick} />{/each}</div>
         <button class="project-new-card" disabled={moving} onclick={() => void create(column.state)} aria-label={`New page in ${column.label}`}><AppIcon name="plus" size={16} />New page</button>
       </section>{/each}
       {#if page.items.some(row => !definitions.some(c => c.state === row.metadata.state))}<section class="project-column" aria-label="Status unavailable"><h3>Unavailable</h3>{#each page.items.filter(row => !definitions.some(c => c.state === row.metadata.state)) as row (row.entity.id)}<HomeProjectCard item={row} {onopen} />{/each}</section>{/if}
+      {#if preview}
+        <div class="project-drag-ghost" popover="manual" use:showPreview inert aria-hidden="true"
+          style:width={`${preview.width}px`} style:transform={`translate3d(${previewX}px, ${previewY}px, 0)`}
+          style:--project-grip={`${preview.gripX}px ${preview.gripY}px`}>
+          <HomeProjectCard item={preview.item} {onopen} preview />
+        </div>
+      {/if}
     </div>{/if}
-    {#if ghost}<div class="project-drag-ghost" aria-hidden="true" style:left={`${ghost.x + 12}px`} style:top={`${ghost.y + 12}px`}>{ghost.title}</div>{/if}
     {#if page.next_cursor}<footer class="section-row-footer"><button class="section-row-action" disabled={readState?.busy || readState?.stale || moving} onclick={() => void onnext()}><AppIcon name="arrow-down" size={15} />Load more</button></footer>{/if}
   {/if}
   {#if dialogId && dialogProject}
     <dialog use:modal class="modal project-move-dialog glass-popup" use:liquidSurface={{ anchor: () => moveAnchor }} in:liquidTransition|global out:liquidTransition|global aria-labelledby={titleId} oncancel={(event) => { event.preventDefault(); if (!moving) dialogId = null; }}>
       <form onsubmit={(event) => { event.preventDefault(); if (dialogId) void savePlacement({ id: dialogId, state: dialogState, beforeId }); }}>
         <h3 id={titleId}>Move {dialogProject.entity.title}</h3>
-        <label>Status<select aria-label="Estado destino" value={dialogState} disabled={moving} onchange={(event) => { dialogState = event.currentTarget.value as ProjectState; beforeId = null; }}>{#each definitions as column}<option value={column.state}>{column.label}</option>{/each}</select></label>
-        <label>Position<select aria-label="Destination position" value={beforeId ?? ''} disabled={moving} onchange={(event) => beforeId = event.currentTarget.value || null}>{#each dialogPeers as peer}<option value={peer.entity.id}>Before {peer.entity.title}</option>{/each}<option value="">Al final</option></select></label>
+        <label>Status<select aria-label="Destination status" value={dialogState} disabled={moving} onchange={(event) => { dialogState = event.currentTarget.value as ProjectState; beforeId = null; }}>{#each definitions as column}<option value={column.state}>{column.label}</option>{/each}</select></label>
+        <label>Position<select aria-label="Destination position" value={beforeId ?? ''} disabled={moving} onchange={(event) => beforeId = event.currentTarget.value || null}>{#each dialogPeers as peer}<option value={peer.entity.id}>Before {peer.entity.title}</option>{/each}<option value="">At the end</option></select></label>
         {#if moveError}<p class="error" role="alert">{moveError}</p>{/if}
         <div class="actions"><button class="glass-secondary" type="button" data-cancel disabled={moving} onclick={() => dialogId = null}>Cancel</button><button class="primary glass-action" disabled={moving}>{moving ? "Saving…" : "Move"}</button></div>
       </form>

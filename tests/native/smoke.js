@@ -34,13 +34,13 @@
     // Esperar estado observable del shell, no suponer que 150 ms bastan para IPC/CLI.
     await wait(() => document.querySelector('dialog[open]') || !document.querySelector("nav button:disabled, .entity-list [aria-label=\"Refresh\"]:disabled, #workspace-path:disabled"), 'operación del shell terminada: ' + label);
   };
-  const fill = (selector, value) => { const el = document.querySelector(selector); if (!el) throw new Error(`Campo ausente: ${selector}`); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
-  const change = async (selector, value) => { const el = document.querySelector(selector); if (!el) throw new Error(`Campo ausente: ${selector}`); if (el.type === 'checkbox') el.checked = value; else el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); await delay(); };
+  const fill = (selector, value) => { const el = document.querySelector(selector); if (!el) throw new Error(`Campo missing: ${selector}`); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
+  const change = async (selector, value) => { const el = document.querySelector(selector); if (!el) throw new Error(`Campo missing: ${selector}`); if (el.type === 'checkbox') el.checked = value; else el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); await delay(); };
   const saved = () => document.querySelector('.save-status')?.textContent === "Saved";
   const paragraph = n => document.querySelector(`.noteka-document > p:nth-of-type(${n})`);
   const editParagraph = async (n, value) => {
     await wait(() => paragraph(n)?.closest('[contenteditable]')?.getAttribute('contenteditable') === 'true', 'editor habilitado');
-    const el = paragraph(n); if (!el) throw new Error(`Párrafo ausente: ${n}`);
+    const el = paragraph(n); if (!el) throw new Error(`Párrafo missing: ${n}`);
     el.closest('[contenteditable]').focus();
     const range = document.createRange(); range.selectNodeContents(el); const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
     if (!document.execCommand('insertText', false, value)) throw new Error(`Edición rechazada en párrafo ${n}`);
@@ -60,7 +60,7 @@
     const find = () => [...document.querySelectorAll('.entity-list .list-items button')].find(b => b.querySelector('.entity-title')?.textContent === title);
     await wait(ready, 'lista lista para abrir ' + title);
     while (!find()) {
-      if (!button("Load more")) throw new Error(`Entidad ausente: ${title}`);
+      if (!button("Load more")) throw new Error(`Entidad missing: ${title}`);
       await click("Load more"); await wait(ready, 'página de entidades');
     }
     await wait(() => find() && !find().disabled, 'entidad habilitada ' + title); find().click();
@@ -100,7 +100,7 @@
       await wait(() => projectCard()?.querySelector('.project-move-trigger:not(:disabled)'), 'movimiento del Board habilitado tras refresco');
       projectCard().querySelector('.project-move-trigger').click();
       await wait(() => document.querySelector('.project-move-dialog[open]'), 'diálogo de movimiento');
-      await change('.project-move-dialog [aria-label="Estado destino"]', 'doing');
+      await change('.project-move-dialog [aria-label="Destination status"]', 'doing');
       await click('Move');
       await wait(() => document.querySelector(`.home .project-column[data-project-state="doing"] [data-project-id="${project.id}"]`), 'proyecto en la columna nueva');
       const moved = await control('get', { id: project.id });
@@ -158,7 +158,7 @@
       await control('record', { ok: true, checks }); await click("Discard"); return;
     }
     fill('#workspace-path', info.path + '-missing'); await click("Open workspace");
-    await wait(() => text().includes('La ruta no contiene'), 'ruta inválida');
+    await wait(() => text().includes('This path does not contain'), 'ruta inválida');
     assert(!document.querySelector('nav'), 'Ruta inválida sin datos de otro workspace');
     fill('#workspace-path', info.path); await click("Create workspace");
     await wait(() => document.querySelector('nav'), 'workspace creado');
@@ -211,7 +211,7 @@
     await control('unknown'); await click('↻'); await wait(() => button('Formato futuro'), 'fixture futura'); await click('Formato futuro');
     await wait(() => text().includes('Formato no editable'), 'solo lectura');
     assert(!document.querySelector('.noteka-document'), 'Formato futuro no convertido');
-    await click('Ver JSON original'); assert(document.querySelector('.recovery').value.includes('"value": 42'), 'JSON futuro recuperable intacto');
+    await click('View original JSON'); assert(document.querySelector('.recovery').value.includes('"value": 42'), 'JSON futuro recuperable intacto');
     // El mismo WKWebView abre un árbol completo persistido por CLI.
     const rich = await control('rich'); await click('Notes'); await click('↻'); await openListed('Bloques enriquecidos');
     await wait(() => document.querySelector('.noteka-document h2'), 'bloques');

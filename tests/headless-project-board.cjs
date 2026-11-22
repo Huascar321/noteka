@@ -62,8 +62,56 @@ async (page) => {
 
   await page.locator('.desktop-sidebar nav[aria-label="Sections"]').getByRole('button', { name: 'Projects', exact: true }).click();
   await page.waitForSelector('.projects-page');
-  await page.waitForFunction(id => !!document.querySelector(`[data-project-id="${id}"] .task-page-project-open, [data-project-id="${id}"] .project-card-open`), project.id, { timeout: 15000 });
-  await page.locator(`[data-project-id="${project.id}"] .task-page-project-open, [data-project-id="${project.id}"] .project-card-open`).first().click();
+  const projects = page.getByRole('main', { name: 'Projects page' });
+  await projects.getByRole('group', { name: 'Projects views' }).getByRole('button', { name: 'Board', exact: true }).click();
+  const projectBoard = projects.getByRole('region', { name: 'Projects board' });
+  const projectCard = projectBoard.locator(`[data-project-id="${project.id}"]`);
+  const preview = projectBoard.locator('.project-drag-ghost');
+  await projectCard.scrollIntoViewIfNeeded();
+  const source = await projectCard.boundingBox();
+  const planned = await projectBoard.getByRole('region', { name: 'Planned', exact: true }).boundingBox();
+  const x = planned.x + planned.width / 2, y = planned.y + 45;
+  const dragProject = async () => {
+    await page.mouse.move(source.x + 30, source.y + 18);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 8 });
+    await preview.waitFor();
+  };
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await dragProject();
+  const floating = await preview.boundingBox();
+  if (Math.abs(floating.x + 30 - x) > 2 || Math.abs(floating.y + 18 - y) > 2 ||
+      Math.abs(floating.width - source.width) > 1 || await preview.locator('progress').count() !== 1 ||
+      (await preview.locator('.project-card').evaluate(el => getComputedStyle(el).animationName)) !== 'none') {
+    throw new Error('La vista previa debe conservar el agarre, ancho y progreso incluso con movimiento reducido');
+  }
+  await page.keyboard.press('Escape'); await page.mouse.up();
+  await preview.waitFor({state:'detached'});
+  if ((await control('get', {id:project.id})).payload.state !== 'doing') throw new Error('Escape movió el proyecto');
+  checks.push('Vista previa completa anclada al puntero, movimiento reducido y cancelación');
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  let releaseSave;
+  const saveGate = new Promise(resolve => { releaseSave = resolve; });
+  const holdApply = async route => {
+    if (route.request().postDataJSON()?.command?.operation === 'changes.apply') await saveGate;
+    await route.continue();
+  };
+  await page.route('**/__test__/operate', holdApply);
+  try {
+    await dragProject();
+    await page.mouse.up();
+    await projects.locator('.project-board[aria-busy="true"]').waitFor();
+    if (/Saving position|Position saved/i.test(await projects.innerText())) throw new Error('Aviso de posición durante el guardado');
+  } finally { releaseSave(); }
+  await projectBoard.locator(`[data-project-state="planned"] [data-project-id="${project.id}"]`).waitFor();
+  await projects.locator('.project-board[aria-busy="false"]').waitFor();
+  await page.unroute('**/__test__/operate', holdApply);
+  if (/Saving position|Position saved/i.test(await projects.innerText()) || (await control('get', {id:project.id})).payload.state !== 'planned') {
+    throw new Error('El tablero debe reflejar el movimiento guardado sin mensaje de posición');
+  }
+  checks.push('Mover a Planned persiste el estado sin avisos de guardado');
+  await projectCard.getByRole('button', { name:'Open Synthetic board project' }).click();
   await page.waitForSelector('.page.project-detail');
   const tasks = page.locator('section[aria-label="Project Tasks"]');
   await tasks.getByRole('button', { name: 'Board', exact: true }).click();
@@ -107,7 +155,7 @@ async (page) => {
   await page.waitForSelector('.title-input');
   const selectedStatus = await page.locator('[aria-label="Task status"]').inputValue();
   if (selectedStatus !== 'todo') throw new Error('New task no preselecciona To Do');
-  if (!(await page.locator('.page').textContent()).includes(`Captura vinculada a project: ${project.id}`)) throw new Error('New task no conserva el contexto del Project');
+  if (!(await page.locator('.page').textContent()).includes(`Linked to project: ${project.id}`)) throw new Error('New task no conserva el contexto del Project');
   checks.push('New task por columna prepara la captura con estado y Project correctos');
 
   if (errors.length) throw new Error('Errores de página: ' + errors.join(' | '));

@@ -990,7 +990,7 @@ fn release_attachment_index_resources() {
     let mut results = Vec::new();
     let cases = vec![
         ("query-hit", json!({"query":"evidencia","limit":64})),
-        ("query-zero", json!({"query":"ausente"})),
+        ("query-zero", json!({"query":"missing"})),
         (
             "query-filter",
             json!({"query":"café contrato","job_id":jobs[0].id,"limit":64}),
@@ -1685,7 +1685,7 @@ fn changed_metadata_and_future_generation_configs_fail_without_repair_or_rewrite
         w.conn.execute_batch(sql).unwrap();
         let before = raw(&w.conn);
         reason(
-            &api::search(&w.path, dto(json!({"query":"ausente"}))).unwrap_err(),
+            &api::search(&w.path, dto(json!({"query":"missing"}))).unwrap_err(),
             "invalid_attachment_index",
         );
         assert!(api::index(&w.path,dto(json!({"action":"put","job_id":j.id,"expected_generation_id":j.generation.unwrap().id,"expected_revision":revision(&w)}))).is_err());

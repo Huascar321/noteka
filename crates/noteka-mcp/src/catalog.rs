@@ -67,10 +67,10 @@ impl Catalog {
                 || name.len() > 128
                 || names.insert(name.clone(), operation.clone()).is_some()
             {
-                return Err(ErrorData::internal_error("Catálogo ambiguo.", None));
+                return Err(ErrorData::internal_error("Ambiguous catalog.", None));
             }
             let access = scoped::named_access(operation, policy)
-                .ok_or_else(|| ErrorData::internal_error("Operación sin política.", None))?;
+                .ok_or_else(|| ErrorData::internal_error("The operation has no policy.", None))?;
             if !policy.allows(access) {
                 continue;
             }
@@ -93,8 +93,8 @@ impl Catalog {
                     });
             }
             let annotations = json!({"readOnlyHint":read,"destructiveHint":!read,"idempotentHint":read,"openWorldHint":false});
-            let tool: Tool = serde_json::from_value(json!({"name":name,"description":format!("Operación local {operation}; validación y permisos del núcleo."),"inputSchema":input,"outputSchema":output_schema(&core,operation),"annotations":annotations}))
-                .map_err(|_| ErrorData::internal_error("Schema de catálogo inválido.",None))?;
+            let tool: Tool = serde_json::from_value(json!({"name":name,"description":format!("Local operation {operation}, subject to core validation and permissions."),"inputSchema":input,"outputSchema":output_schema(&core,operation),"annotations":annotations}))
+                .map_err(|_| ErrorData::internal_error("Invalid catalog schema.",None))?;
             let actions: Vec<&str> = if operation == "extraction.control" {
                 if read {
                     vec!["get"]
@@ -161,7 +161,7 @@ impl Catalog {
     }
 }
 fn bad_cursor() -> ErrorData {
-    ErrorData::invalid_params("Cursor de catálogo inválido.", None)
+    ErrorData::invalid_params("Invalid catalog cursor.", None)
 }
 
 #[cfg(test)]

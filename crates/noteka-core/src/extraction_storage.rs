@@ -11,11 +11,10 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, io::Read, path::Path};
 
+const EXTRACTION_ERROR: &str = "The local extraction operation could not be completed.";
+
 pub(crate) fn error(code: ErrorCode, reason: &str) -> CoreError {
-    let mut e = CoreError::new(
-        code,
-        "No se pudo completar la operación de extracción local.",
-    );
+    let mut e = CoreError::new(code, EXTRACTION_ERROR);
     e.details = json!({"reason":reason});
     e
 }
@@ -247,9 +246,13 @@ pub(crate) fn job(conn: &Connection, root: &Path, id: &str) -> Result<Extraction
         if raw.len() > 4096 {
             return Err(storage("invalid_job_error"));
         }
-        let e: CoreError = serde_json::from_str(&raw).map_err(|_| storage("invalid_job_error"))?;
+        let mut e: CoreError = serde_json::from_str(&raw).map_err(|_| storage("invalid_job_error"))?;
         if e.message.chars().count() > 512 {
             return Err(storage("invalid_job_error"));
+        }
+        // Old workspaces retain the original job failure in SQLite.
+        if e.message == "No se pudo completar la operación de extracción local." {
+            e.message = EXTRACTION_ERROR.into();
         }
         j.error = Some(e);
     }

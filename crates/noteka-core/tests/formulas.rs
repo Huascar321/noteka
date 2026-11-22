@@ -297,7 +297,7 @@ fn invalid_types_currency_cycles_limits_and_old_writers_leave_schema_unchanged()
     }
     let deep=f.call("formula.set",json!({"collection_id":c,"expected_revision":f.rev(&c),"name":"Profunda","expression":depth}));
     assert!(!deep.ok);
-    assert!(deep.error.unwrap().message.contains("profundidad"));
+    assert!(deep.error.unwrap().message.contains("depth"));
     let mut wide = num(1.);
     for _ in 0..8 {
         wide = binary("add", wide.clone(), wide);
@@ -494,7 +494,7 @@ UPDATE workspace_meta SET schema_version=4;PRAGMA user_version=4;").unwrap();
             .error
             .unwrap()
             .message
-            .contains("no se convirtió")
+            .contains("without conversion")
     );
     let unknown_backup = f.temp.path().join("unknown-backup");
     f.ok("workspace.backup", json!({"destination":unknown_backup}));

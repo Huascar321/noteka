@@ -40,7 +40,7 @@ fn validate_metadata(a: &Attachment) -> Result<()> {
     {
         return Err(CoreError::new(
             ErrorCode::StorageError,
-            "Metadatos de adjunto inválidos.",
+            "Invalid attachment metadata.",
         ));
     }
     Ok(())
@@ -58,7 +58,7 @@ pub(crate) fn verify(root: &Path, a: &Attachment) -> Result<()> {
     if !fs::symlink_metadata(&dir)?.file_type().is_dir() {
         return Err(CoreError::new(
             ErrorCode::StorageError,
-            "El directorio de originales no es regular.",
+            "The originals directory is not a regular directory.",
         ));
     }
     let p = dir.join(&a.id);
@@ -66,7 +66,7 @@ pub(crate) fn verify(root: &Path, a: &Attachment) -> Result<()> {
     if !m.file_type().is_file() || m.len() != a.bytes || hash(&p)? != a.sha256 {
         return Err(CoreError::new(
             ErrorCode::StorageError,
-            "Original ausente o alterado; no se modificaron referencias.",
+            "The original is missing or has changed. References were preserved.",
         ));
     }
     Ok(())
@@ -106,18 +106,18 @@ impl Workspace {
     pub fn attachment_import(&mut self, input: ImportAttachment) -> Result<Attachment> {
         let path = Path::new(&input.source_path);
         if !fs::metadata(path)?.is_file() {
-            return Err(CoreError::validation("La fuente no es un archivo regular."));
+            return Err(CoreError::validation("The source is not a regular file."));
         }
         let mut source = fs::File::open(path)?;
         if !source.metadata()?.is_file() || source.metadata()?.len() > MAX_ATTACHMENT_BYTES {
             return Err(CoreError::validation(
-                "Importá un archivo regular de hasta 64 MiB.",
+                "Import a regular file up to 64 MiB.",
             ));
         }
         let dir = self.path.join("attachments");
         fs::create_dir_all(&dir)?;
         if !fs::symlink_metadata(&dir)?.file_type().is_dir() {
-            return Err(CoreError::validation("Directorio de adjuntos inseguro."));
+            return Err(CoreError::validation("Unsafe attachment directory."));
         }
         let mut stage = tempfile::NamedTempFile::new_in(&dir)?;
         let mut digest = Sha256::new();
@@ -132,7 +132,7 @@ impl Workspace {
             bytes += n as u64;
             if bytes > MAX_ATTACHMENT_BYTES {
                 return Err(CoreError::validation(
-                    "El archivo creció por encima de 64 MiB.",
+                    "The file grew beyond 64 MiB.",
                 ));
             }
             if header.is_empty() {
@@ -178,7 +178,7 @@ impl Workspace {
         if bytes.len() as u64 != a.bytes || format!("{:x}", Sha256::digest(&bytes)) != a.sha256 {
             return Err(CoreError::new(
                 ErrorCode::StorageError,
-                "Original cambió durante la lectura.",
+                "The original changed while it was being read.",
             ));
         }
         Ok(AttachmentData {

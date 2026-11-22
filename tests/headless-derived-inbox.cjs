@@ -1,5 +1,4 @@
-// Inbox derivado de relaciones Project (Tasks y Notes) y convivencia con
-// Notes Unclassified. Sólo transporte headless con CLI/SQLite sintéticos.
+// Inbox en Home y en las páginas Tasks y Notes, con CLI y SQLite sintéticos.
 async page => {
  const origin=new URL(page.url()).origin,checks=[],errors=[],external=[];let stage='setup';
  try {
@@ -19,9 +18,10 @@ async page => {
   stage='Home task';
   await tasks.getByRole('group',{name:'Tasks views'}).getByRole('button',{name:'Inbox',exact:true}).click();
   await tasks.getByRole('button',{name:'Open Synthetic loose task'}).waitFor();
-  check(await tasks.getByText(/without a local Project relation/).isVisible(),'Task Inbox explica la derivación desde Project');
+  check(true,'La tarea pendiente sin proyecto aparece en Inbox aunque su marca histórica sea false');
   check(await tasks.getByRole('group',{name:'Tasks views'}).getByRole('button',{name:'Unclassified',exact:true}).count()===0,'Tasks ya no ofrece la tab Unclassified');
   await tasks.getByRole('button',{name:'Open Synthetic loose task'}).click();
+  await pane().getByRole('button',{name:'Close peek'}).waitFor();
   check(await pane().getByLabel('In Inbox').count()===0,'El detalle de tarea ya no ofrece el control Inbox manual');
   await control('relation_add',{source_id:task.id,target_id:project.id,kind:'project',expected_revision:task.revision});
   await pane().getByRole('button',{name:'Close peek'}).click();
@@ -29,26 +29,27 @@ async page => {
   await tasks.getByRole('button',{name:'Open Synthetic loose task'}).waitFor({state:'hidden'});
   check(true,'Vincular la tarea a un proyecto la saca de Inbox');
   stage='Home note';
-  await page.getByRole('navigation',{name:'Sections'}).getByRole('button',{name:'Notes',exact:true}).click();
-  notes=page.locator('.workspace-tab-panel.active .home-notes[data-home-section="note"]').first();
-  await notes.getByRole('group',{name:'Notes views'}).getByRole('button',{name:'Inbox',exact:true}).click();
-  await notes.getByRole('button',{name:'Open Synthetic loose note'}).waitFor();
-  check(await notes.getByText(/Tag or People links do not remove/).isVisible(),'Note Inbox explica que Tag/People no la sacan');
-  check(await notes.getByRole('group',{name:'Notes views'}).getByRole('button',{name:'Unclassified',exact:true}).count()===1,'Notes conserva la tab Unclassified');
-  await control('relation_add',{source_id:note.id,target_id:tag.id,kind:'tag',expected_revision:note.revision});
+  const person = await control('entity_create', {kind:'person', title:'Synthetic contact'});
+  const openNotesInbox = async (section, surface) => {
+    const tabs = section.getByRole('group', {name:'Notes views'});
+    const inbox = tabs.getByRole('button', {name:'Inbox', exact:true});
+    await inbox.click();
+    check(await inbox.getAttribute('aria-pressed') === 'true', surface + ' permite seleccionar Inbox');
+    check(await tabs.getByRole('button', {name:'Unclassified', exact:true}).count() === 0, surface + ' omite Unclassified');
+  };
+  const noteRow = section => section.getByRole('button', {name:'Open Synthetic loose note', exact:true});
+  await openNotesInbox(notes, 'Home');
+  await noteRow(notes).waitFor();
+  const tagged = await control('relation_add', {source_id:note.id, target_id:tag.id, kind:'tag', expected_revision:note.revision});
+  const withPerson = await control('relation_add', {source_id:note.id, target_id:person.id, kind:'person', expected_revision:tagged.entity.revision});
   await refresh(notes);
-  await notes.getByRole('button',{name:'Open Synthetic loose note'}).waitFor();
-  check(true,'Un vínculo Tag no saca la nota de Inbox');
-  await notes.getByRole('group',{name:'Notes views'}).getByRole('button',{name:'Unclassified',exact:true}).click();
-  await notes.getByRole('button',{name:'Open Synthetic loose note'}).waitFor({state:'hidden'});
-  check(true,'Unclassified de Notes sigue excluyendo por Tag');
-  await notes.getByRole('group',{name:'Notes views'}).getByRole('button',{name:'Inbox',exact:true}).click();
-  await notes.getByRole('button',{name:'Open Synthetic loose note'}).waitFor();
-  const current=await control('get',{id:note.id});
-  await control('relation_add',{source_id:note.id,target_id:project.id,kind:'project',expected_revision:current.revision});
+  await notes.getByText(tag.title, {exact:true}).waitFor();
+  await notes.getByText(person.title, {exact:true}).waitFor();
+  check(await noteRow(notes).isVisible(), 'La nota con Tag y People sigue en Inbox después de actualizar');
+  const withProject = await control('relation_add', {source_id:note.id, target_id:project.id, kind:'project', expected_revision:withPerson.entity.revision});
   await refresh(notes);
-  await notes.getByRole('button',{name:'Open Synthetic loose note'}).waitFor({state:'hidden'});
-  check(true,'Vincular la nota a un proyecto la saca de Inbox');
+  await noteRow(notes).waitFor({state:'hidden'});
+  check(true, 'Vincular la nota a un proyecto la saca de Inbox');
   stage='Pages';
   await page.getByRole('navigation',{name:'Sections'}).getByRole('button',{name:'Tasks',exact:true}).click();
   tasks=page.locator('.workspace-tab-panel.active .home-tasks[data-home-section="task"]').first();
@@ -56,7 +57,12 @@ async page => {
   check(await tasks.getByRole('group',{name:'Tasks views'}).getByRole('button',{name:'Unclassified',exact:true}).count()===0,'La página Tasks tampoco ofrece Unclassified');
   await page.getByRole('navigation',{name:'Sections'}).getByRole('button',{name:'Notes',exact:true}).click();
   notes=page.locator('.workspace-tab-panel.active .home-notes[data-home-section="note"]').first();
-  check(await notes.getByRole('group',{name:'Notes views'}).getByRole('button',{name:'Unclassified',exact:true}).count()===1,'La página Notes conserva Unclassified');
+  await openNotesInbox(notes, 'La página Notes');
+  await notes.locator('.home-empty').waitFor();
+  await control('relation_remove', {id:withProject.relation.id, expected_revision:withProject.entity.revision});
+  await refresh(notes);
+  await noteRow(notes).waitFor();
+  check(true, 'Quitar el último proyecto devuelve la nota a Inbox en la página Notes');
   check(!errors.length&&!external.length,'Sin errores de página ni solicitudes externas');
   await control('finish',{ok:true,checks});return{ok:true,count:checks.length};
  }catch(e){throw Error(`${stage}: ${e.stack||e}`);}

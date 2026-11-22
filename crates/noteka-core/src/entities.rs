@@ -37,7 +37,7 @@ fn validate_limits(value: &Value, max_bytes: usize) -> Result<()> {
     }
     if !depth(value, 1) || serde_json::to_vec(value)?.len() > max_bytes {
         return Err(CoreError::validation(
-            "JSON supera el límite de bytes o profundidad 32.",
+            "The JSON exceeds the byte limit or the maximum depth of 32.",
         ));
     }
     Ok(())
@@ -52,7 +52,7 @@ pub(crate) fn title(input: &str) -> Result<String> {
     let t = input.trim();
     if t.is_empty() || t.len() > 4096 {
         return Err(CoreError::validation(
-            "El título debe tener entre 1 y 4.096 bytes.",
+            "The title must be between 1 and 4,096 bytes.",
         ));
     }
     Ok(t.into())
@@ -71,7 +71,7 @@ pub(crate) fn get(conn: &Connection, entity_id: &str) -> Result<Entity> {
         .7
         .map(|s| serde_json::from_str::<Value>(&s))
         .transpose()
-        .map_err(|_| CoreError::new(ErrorCode::StorageError, "Documento almacenado inválido."))?;
+        .map_err(|_| CoreError::new(ErrorCode::StorageError, "Invalid stored document."))?;
     let kind: EntityKind = serde_json::from_value(json!(raw.0))?;
     // Existing tasks may have no document yet. Starting one is an explicit
     // normal update, while an unknown stored document remains protected.
@@ -95,13 +95,13 @@ pub(crate) fn get(conn: &Connection, entity_id: &str) -> Result<Entity> {
 pub(crate) fn expect(entity: &Entity, revision: u32) -> Result<()> {
     if revision == 0 {
         return Err(CoreError::validation(
-            "expected_revision debe ser mayor que cero.",
+            "expected_revision must be greater than zero.",
         ));
     }
     if revision != entity.revision {
         let mut e = CoreError::new(
             ErrorCode::RevisionConflict,
-            "La entidad cambió; tu buffer no se sobrescribió.",
+            "The entity changed. Your draft was preserved.",
         );
         e.details = json!({"entity_id":entity.id,"expected_revision":revision,"current_revision":entity.revision});
         return Err(e);
@@ -153,7 +153,7 @@ pub(crate) fn bump_in_transaction(
     context: &mut MutationContext<'_>,
 ) -> Result<()> {
     if entity.revision == u32::MAX {
-        return Err(CoreError::validation("Se alcanzó el límite de revisión."));
+        return Err(CoreError::validation("The revision limit was reached."));
     }
     conn.execute(
         "UPDATE entities SET revision=revision+1,updated_at=?2 WHERE id=?1",
@@ -173,7 +173,7 @@ pub(crate) fn bump_in_transaction(
 pub(crate) fn limit(value: Option<u32>) -> Result<u32> {
     let n = value.unwrap_or(50);
     if !(1..=200).contains(&n) {
-        return Err(CoreError::validation("limit debe estar entre 1 y 200."));
+        return Err(CoreError::validation("limit must be between 1 and 200."));
     }
     Ok(n)
 }
@@ -206,7 +206,7 @@ pub(crate) fn create_in_transaction(
     }
     if !matches!(input.kind, EntityKind::Note | EntityKind::Task) && input.document.is_some() {
         return Err(CoreError::validation(
-            "Sólo las notas y tareas admiten documento.",
+            "Only notes and tasks support documents.",
         ));
     }
     let document = if input.kind == EntityKind::Note {
@@ -336,11 +336,11 @@ pub(crate) fn update_in_transaction(
             // reemplaza por uno menor. La validación se hace sobre la fusión.
             let mut merged = current.payload.as_object().cloned().ok_or_else(|| {
                 CoreError::validation(
-                    "Payload original no reconocido; recuperalo sin reemplazarlo.",
+                    "Unrecognized original payload. Recover it before replacing it.",
                 )
             })?;
             let patch = v.as_object().ok_or_else(|| {
-                CoreError::validation("payload debe ser un objeto de campos explícitos.")
+                CoreError::validation("payload must be an object with explicit fields.")
             })?;
             merged.extend(patch.clone());
             payload(&current.kind, Value::Object(merged))
@@ -359,13 +359,13 @@ pub(crate) fn update_in_transaction(
     if let Some(d) = input.document {
         if !matches!(current.kind, EntityKind::Note | EntityKind::Task) {
             return Err(CoreError::validation(
-                "Sólo las notas y tareas admiten documento.",
+                "Only notes and tasks support documents.",
             ));
         }
         if !current.document_editable {
             return Err(CoreError::new(
                 ErrorCode::UnsupportedDocumentFormat,
-                "El documento original no es editable; recuperá su JSON.",
+                "The original document cannot be edited. Recover its JSON.",
             ));
         }
         let d = validate_document(&d)?;
@@ -436,12 +436,12 @@ impl Workspace {
         if let Some(ref classification) = input.classification
             && !["area", "resource", "entity", "topic"].contains(&classification.as_str())
         {
-            return Err(CoreError::validation("classification inválida."));
+            return Err(CoreError::validation("Invalid classification."));
         }
         if let Some(ref state) = input.state
             && !["todo", "done", "planned", "doing", "ongoing", "on_hold"].contains(&state.as_str())
         {
-            return Err(CoreError::validation("state inválido."));
+            return Err(CoreError::validation("Invalid state."));
         }
         let kind = input.kind.as_ref().map(enum_string);
         let mut stmt=self.conn.prepare("SELECT id FROM entities WHERE (archived_at IS NOT NULL)=?1 AND (?2 IS NULL OR kind=?2) AND (?3 IS NULL OR json_extract(payload,'$.state')=?3) AND (?4 IS NULL OR json_extract(payload,'$.classification')=?4) AND (created_at,id)>(?5,?6) ORDER BY created_at,id LIMIT ?7")?;
@@ -588,7 +588,7 @@ fn validate_relation(
         };
     if !compatible {
         return Err(CoreError::validation(
-            "Extremos incompatibles para esta relación.",
+            "Incompatible endpoints for this relation.",
         ));
     }
     crate::goals::validate_tag_link(conn, source, target, kind)?;

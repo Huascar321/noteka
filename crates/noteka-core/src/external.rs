@@ -14,7 +14,7 @@ fn field(label: &str, value: &str, max: usize) -> Result<String> {
     let value = value.trim();
     if value.is_empty() || value.len() > max {
         return Err(CoreError::validation(format!(
-            "{label} debe tener entre 1 y {max} bytes."
+            "{label} must be between 1 and {max} bytes."
         )));
     }
     Ok(value.to_owned())
@@ -28,7 +28,7 @@ fn metadata(value: &Value) -> Result<String> {
     let raw = serde_json::to_string(&value)?;
     if raw.len() < 2 || raw.len() > MAX_METADATA_BYTES {
         return Err(CoreError::validation(format!(
-            "metadata debe ocupar entre 2 y {MAX_METADATA_BYTES} bytes."
+            "metadata must be between 2 and {MAX_METADATA_BYTES} bytes."
         )));
     }
     Ok(raw)
@@ -63,7 +63,7 @@ fn decode_resource(raw: RawResource) -> Result<ExternalResource> {
         resource_type: raw.3,
         resource_id: raw.4,
         metadata: serde_json::from_str(&raw.5)
-            .map_err(|_| CoreError::new(ErrorCode::StorageError, "metadata externa inválida."))?,
+            .map_err(|_| CoreError::new(ErrorCode::StorageError, "Invalid external metadata."))?,
         created_at: raw.6,
         updated_at: raw.7,
     })
@@ -179,7 +179,7 @@ impl Workspace {
         if exists.is_none() {
             return Err(CoreError::new(
                 ErrorCode::NotFound,
-                "La entidad no tiene asociado ese recurso externo.",
+                "This external resource is not linked to the entity.",
             ));
         }
         tx.execute(

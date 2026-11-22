@@ -1,10 +1,10 @@
 <script lang="ts">
   import AppIcon from './AppIcon.svelte';
   import type { HomeItem } from './contracts.generated';
-  let { item, onopen, movable = false, moving = false, dragging = false, dropBefore = false, onmove,
+  let { item, onopen, movable = false, moving = false, preview = false, dragging = false, dropBefore = false, onmove,
     onpointerstart, onclickcapture }: {
     item: HomeItem; onopen: (id: string) => Promise<void>; movable?: boolean; moving?: boolean;
-    dragging?: boolean; dropBefore?: boolean; onmove?: () => void;
+    preview?: boolean; dragging?: boolean; dropBefore?: boolean; onmove?: () => void;
     onpointerstart?: (event: PointerEvent) => void; onclickcapture?: (event: MouseEvent) => void;
   } = $props();
   const summary = $derived(item.summary?.kind === 'project' ? item.summary : undefined);
@@ -14,7 +14,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Pointer movement has a keyboard Move button.) -->
-<article class="project-card" class:project-dragging={dragging} class:project-drop-before={dropBefore} data-project-id={item.entity.id}
+<article class="project-card" class:project-dragging={dragging} class:project-drop-before={dropBefore} data-project-id={preview ? undefined : item.entity.id}
   class:project-movable={movable && !moving} onpointerdown={onpointerstart} ondragstart={(event) => { if (movable) event.preventDefault(); }} {onclickcapture}>
   {#if movable}<button class="project-move-trigger" aria-label={`Move ${item.entity.title}`} title="Move project" disabled={moving} onclick={() => onmove?.()}><AppIcon name="grip" size={15} /></button>{/if}
   <button class="project-card-open" disabled={moving} onclick={() => void onopen(item.entity.id)} aria-label={`Open ${item.entity.title}`}>
@@ -28,6 +28,6 @@
     {:else if summary?.available}<span class="project-card-empty">No tasks</span>
     {:else}<span class="home-unavailable">Summary unavailable</span>{/if}
   </button>
-  {#if context.length}<div class="project-card-context">{#each context as ref (ref.id)}<button class:archived={ref.archived_at} disabled={moving} onclick={() => void onopen(ref.id)} title={ref.title}><AppIcon name={ref.icon ?? (ref.kind === 'note' ? 'trophy' : ref.kind)} color={ref.icon_color ?? undefined} size={14} /><span>{ref.title}</span></button>{/each}{#if item.context_total > context.length}<span class="metadata">+{item.context_total - context.length} referencias</span>{/if}</div>{/if}
+  {#if context.length}<div class="project-card-context">{#each context as ref (ref.id)}<button class:archived={ref.archived_at} disabled={moving} onclick={() => void onopen(ref.id)} title={ref.title}><AppIcon name={ref.icon ?? (ref.kind === 'note' ? 'trophy' : ref.kind)} color={ref.icon_color ?? undefined} size={14} /><span>{ref.title}</span></button>{/each}{#if item.context_total > context.length}<span class="metadata">+{item.context_total - context.length} references</span>{/if}</div>{/if}
   {#if item.metadata.issues.length}<p class="home-unavailable">Metadata unavailable: {item.metadata.issues.join(', ')}</p>{/if}
 </article>

@@ -11,7 +11,7 @@ export function importedPresentation(document: Document, sourceCollection?: stri
   if (![2, 3].includes(document.schema_version)) return unchanged;
   const [heading, list] = document.blocks;
   const headingAttributes = heading?.attrs as Record<string, unknown> | undefined;
-  if (heading?.type !== 'heading' || headingAttributes?.level !== 3 || inline(heading) !== 'Propiedades de Notion' || list?.type !== 'bullet_list' || !list.children?.length) return unchanged;
+  if (heading?.type !== 'heading' || headingAttributes?.level !== 3 || !['Notion properties', 'Propiedades de Notion'].includes(inline(heading)) || list?.type !== 'bullet_list' || !list.children?.length) return unchanged;
   const properties: ImportedProperty[] = [];
   for (const item of list.children) {
     if (item.type !== 'list_item' || item.children?.length !== 1 || item.children[0].type !== 'paragraph') return unchanged;

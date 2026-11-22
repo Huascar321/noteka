@@ -28,7 +28,7 @@
   <div class="actions preparation-actions">
     <button class="glass-secondary" disabled={view.busy || !view.attachmentId} onclick={() => void controller.list()}>Query jobs</button>
     <label>Preparation extractor<select class="glass-field" aria-label="Preparation extractor" bind:value={extractor} disabled={view.busy}>
-      <option value="utf8_text">utf8_text · .txt/.md literal</option><option value="pdfium_text">pdfium_text · PDF universal</option><option value="pdf_text">pdf_text · PDF textual acotado</option><option value="xlsx_cells">xlsx_cells · XLSX Transitional acotado</option><option value="image_ocr">image_ocr · PNG/JPEG inferido local</option><option value="pdfkit_text">pdfkit_text · PDFKit seleccionable local</option><option value="paddle_ocr">paddle_ocr · PDF OCR universal</option><option value="pdf_ocr">pdf_ocr · PDF inferido local</option>
+      <option value="utf8_text">utf8_text · literal .txt/.md text</option><option value="pdfium_text">pdfium_text · universal PDF</option><option value="pdf_text">pdf_text · bounded PDF text</option><option value="xlsx_cells">xlsx_cells · bounded Transitional XLSX</option><option value="image_ocr">image_ocr · local PNG/JPEG text recognition</option><option value="pdfkit_text">pdfkit_text · local selectable PDFKit text</option><option value="paddle_ocr">paddle_ocr · universal PDF OCR</option><option value="pdf_ocr">pdf_ocr · local inferred PDF text</option>
     </select></label>
     <button class="glass-secondary" disabled={view.busy || !view.attachmentId || view.needsConsult} onclick={() => void controller.enqueue(extractor)}>Enqueue extraction</button>
   </div>
@@ -61,7 +61,7 @@
         <button class="glass-secondary" disabled={view.busy || !job.supported || ['queued', 'running'].includes(job.state)} onclick={() => void controller.jobAction('retry')}>Requeue selected job</button>
       </div>
       <h3>Queried generation and index</h3>
-      {#if job.generation}<p>Generation <code data-preparation="generation">{job.generation.id}</code> · intento {job.generation.attempt} · completa {String(job.generation.complete)} · {job.generation.fragment_count} internal fragments. For XLSX/OCR these are internal JSON chunks, not cells or regions.</p>{:else}<p>No published generation.</p>{/if}
+      {#if job.generation}<p>Generation <code data-preparation="generation">{job.generation.id}</code> · attempt {job.generation.attempt} · complete {String(job.generation.complete)} · {job.generation.fragment_count} internal fragments. For XLSX/OCR these are internal JSON chunks, not cells or regions.</p>{:else}<p>No published generation.</p>{/if}
       <p>Index {view.index.profile} · version {view.index.version} · revision <span data-preparation="index-revision">{view.index.revision}</span>. Coverage is filtered by job; get does not verify originals.</p>
       <pre class="preparation-index">{json(view.index)}</pre>
       <button class="glass-secondary" disabled={!canPut} onclick={() => void controller.selectGeneration()}>Select generation for search</button>

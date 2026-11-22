@@ -49,9 +49,9 @@ export function fromEditor(json: JSONContent, minimumVersion = 2): Document {
     if (containers.has(type)) b.children = (n.content ?? []).map(block);
     else b.content = (n.content ?? []).map(t => {
       if (t.type === 'hardBreak') return { type: 'hard_break', text: '' };
-      if (t.type !== 'text' || t.text === undefined) throw new Error(`Inline no soportado: ${t.type}`);
+      if (t.type !== 'text' || t.text === undefined) throw new Error(`Unsupported inline content: ${t.type}`);
       return { type: 'text', text: t.text, ...(t.marks?.length ? { marks: t.marks.map(m => {
-        if (!['bold', 'italic', 'strike', 'code', 'link'].includes(m.type!)) throw new Error(`Marca no soportada: ${m.type}`);
+        if (!['bold', 'italic', 'strike', 'code', 'link'].includes(m.type!)) throw new Error(`Unsupported mark: ${m.type}`);
         return { type: m.type as NonNullable<Text['marks']>[number]['type'], ...(m.type === 'link' ? { href: m.attrs?.href as string } : {}) };
       }) } : {}) };
     });

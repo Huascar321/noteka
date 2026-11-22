@@ -122,6 +122,12 @@ fn all_types_defaults_and_invalid_payloads() {
         assert_eq!(updated["id"], e["id"]);
         assert_eq!(updated["revision"], 2);
     }
+    for title in [String::new(), " ".into(), "é".repeat(2049)] {
+        let response = f.call("entity.create", json!({"kind":"task", "title":title}));
+        let error = response.error.unwrap();
+        assert!(matches!(error.code, ErrorCode::ValidationError));
+        assert_eq!(error.message, "The title must be between 1 and 4,096 bytes.");
+    }
     for input in [
         json!({"kind":"alien","title":"x"}),
         json!({"kind":"note","title":" \n\t "}),

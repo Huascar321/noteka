@@ -45,7 +45,7 @@ async fn operate(request: Value) -> Response {
     .unwrap_or_else(|_| {
         noteka_core::error_response(noteka_core::error::CoreError::new(
             noteka_core::error::ErrorCode::StorageError,
-            "La operación no pudo completarse.",
+            "The operation could not be completed.",
         ))
     })
 }
@@ -95,7 +95,7 @@ fn external_url_allowed(url: &str) -> bool {
 #[tauri::command]
 fn open_external(url: String) -> Result<(), String> {
     if !external_url_allowed(&url) {
-        return Err("URL externa no permitida.".into());
+        return Err("External URL is not allowed.".into());
     }
     #[cfg(target_os = "macos")]
     let (program, args) = ("open", vec![url.as_str()]);
@@ -106,7 +106,7 @@ fn open_external(url: String) -> Result<(), String> {
     std::process::Command::new(program)
         .args(args)
         .status()
-        .map_err(|error| format!("No se pudo abrir el navegador: {error}"))?;
+        .map_err(|error| format!("Could not open the browser: {error}"))?;
     Ok(())
 }
 
@@ -151,20 +151,20 @@ pub fn run() {
                     webview
                         .window()
                         .set_focus()
-                        .expect("Foco de ventana de prueba");
-                    webview.set_focus().expect("Foco de webview de prueba");
+                        .expect("Test window focus");
+                    webview.set_focus().expect("Test webview focus");
                     webview
                         .eval(include_str!("../../tests/native/home.js"))
-                        .expect("Helpers Home de prueba");
+                        .expect("Home test helpers");
                     webview
                         .eval(include_str!("../../tests/native/smoke.js"))
-                        .expect("Recorrido de prueba");
+                        .expect("Test walkthrough");
                 });
             }
         });
     let app = builder
         .build(tauri::generate_context!())
-        .expect("No se pudo iniciar Noteka");
+        .expect("Could not start Noteka");
     app.run(|app, event| {
         if let tauri::RunEvent::ExitRequested { api, .. } = event
             && app.state::<Pending>().0.load(Ordering::SeqCst)

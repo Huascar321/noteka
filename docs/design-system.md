@@ -568,7 +568,7 @@ animación perpetua de brillo o renderer para dar sensación de vidrio.
 - Los intereses de una persona se presentan como etiquetas individuales con
   eliminación accesible y un campo corto de alta; las comas forman parte del
   texto de cada etiqueta y no se usan como separador implícito.
-- Los textos propios de la interfaz se escriben en inglés, según
+- Los textos propios de la interfaz, incluidos errores del núcleo, etiquetas accesibles y metadatos generados, se escriben en inglés, según
   `docs/plan-noteka.md`. La documentación y los artefactos OpenSpec van en
   español con sus headings estructurales en inglés.
 - Las barras de vistas de las páginas de sección comparten el ritmo de Tags:

@@ -28,7 +28,7 @@ pub const ABANDONED_BUILD_MS: u64 = 15 * 60 * 1000;
 pub(crate) fn invalid(reason: &str) -> CoreError {
     let mut e = CoreError::new(
         ErrorCode::ValidationError,
-        "La operación de recuperación semántica no es válida.",
+        "Invalid semantic retrieval operation.",
     );
     e.details = json!({"reason":reason});
     e
@@ -36,7 +36,7 @@ pub(crate) fn invalid(reason: &str) -> CoreError {
 pub(crate) fn storage(reason: &str) -> CoreError {
     let mut e = CoreError::new(
         ErrorCode::StorageError,
-        "No se pudo completar la operación de recuperación semántica.",
+        "The semantic retrieval operation could not be completed.",
     );
     e.details = json!({"reason":reason});
     e
@@ -44,7 +44,7 @@ pub(crate) fn storage(reason: &str) -> CoreError {
 pub(crate) fn unavailable(reason: &str) -> CoreError {
     let mut e = CoreError::new(
         ErrorCode::StorageError,
-        "El runtime local de embeddings no está disponible.",
+        "The local embedding runtime is unavailable.",
     );
     e.details = json!({"reason":reason});
     e
@@ -140,7 +140,7 @@ impl EmbeddingProfile {
         Ok(())
     }
     pub fn canonical(&self) -> String {
-        canonical_json(&serde_json::to_value(self).expect("perfil serializable"))
+        canonical_json(&serde_json::to_value(self).expect("serializable profile"))
     }
     pub fn fingerprint(&self) -> String {
         let mut h = Sha256::new();
@@ -166,7 +166,7 @@ pub(crate) fn canonical_json(value: &Value) -> String {
                     if i > 0 {
                         out.push(',');
                     }
-                    out.push_str(&serde_json::to_string(key).expect("clave JSON"));
+                    out.push_str(&serde_json::to_string(key).expect("JSON key"));
                     out.push(':');
                     write(&map[key], out);
                 }

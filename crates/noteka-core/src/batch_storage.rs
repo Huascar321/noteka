@@ -47,7 +47,7 @@ pub(crate) fn current(conn: &Connection) -> Result<()> {
     if version != SCHEMA_VERSION {
         let mut e = CoreError::new(
             ErrorCode::UnsupportedWorkspaceVersion,
-            "Migrá explícitamente el workspace antes de previsualizar cambios.",
+            "Migrate the workspace explicitly before previewing changes.",
         );
         e.details = json!({"current_version":version,"supported_version":SCHEMA_VERSION,"migration_required":true});
         return Err(e);
@@ -58,7 +58,7 @@ pub(crate) fn structure(conn: &Connection) -> Result<()> {
     current(conn)?;
     static EXPECTED: OnceLock<Vec<SchemaRow>> = OnceLock::new();
     let expected = EXPECTED.get_or_init(|| {
-        let c = Connection::open_in_memory().expect("SQLite en memoria");
+        let c = Connection::open_in_memory().expect("In-memory SQLite");
         for sql in [
             include_str!("../migrations/001.sql"),
             include_str!("../migrations/002.sql"),
@@ -82,9 +82,9 @@ pub(crate) fn structure(conn: &Connection) -> Result<()> {
             include_str!("../migrations/020.sql"),
         ] {
             c.execute_batch(sql)
-                .expect("Migraciones incorporadas válidas");
+                .expect("Valid built-in migrations");
         }
-        schema(&c).expect("Esquema incorporado válido")
+        schema(&c).expect("Valid built-in schema")
     });
     let actual = schema(conn)?;
     let equivalent = |a: &(String, String, String, Option<String>),
@@ -109,7 +109,7 @@ pub(crate) fn structure(conn: &Connection) -> Result<()> {
     {
         let mut e = CoreError::new(
             ErrorCode::UnsupportedWorkspaceVersion,
-            "El esquema SQL no es compatible con lotes; no se modificó ni reparó.",
+            "The SQL schema is incompatible with batches. No changes or repairs were made.",
         );
         e.details = json!({"reason":"unsupported_batch_schema"});
         return Err(e);
@@ -155,7 +155,7 @@ pub(crate) fn open(path: &Path, write: bool) -> Result<(Connection, PathBuf)> {
     if version != SCHEMA_VERSION {
         let mut e = CoreError::new(
             ErrorCode::UnsupportedWorkspaceVersion,
-            "Se requiere migración explícita.",
+            "An explicit migration is required.",
         );
         e.details = json!({"current_version":version,"supported_version":SCHEMA_VERSION,"migration_required":true});
         return Err(e);
@@ -223,7 +223,7 @@ pub(crate) fn copy(source: &Connection, target: &mut Connection, deadline: Insta
             _ => {
                 return Err(CoreError::new(
                     ErrorCode::StorageError,
-                    "Estado inesperado de Backup.",
+                    "Unexpected backup status.",
                 ));
             }
         }
@@ -232,7 +232,7 @@ pub(crate) fn copy(source: &Connection, target: &mut Connection, deadline: Insta
 pub(crate) fn busy(reason: &str) -> CoreError {
     let mut e = CoreError::new(
         ErrorCode::WorkspaceBusy,
-        "Se agotó el tiempo acotado del lote.",
+        "The batch timed out.",
     );
     e.details = json!({"reason":reason});
     e

@@ -75,7 +75,7 @@ impl Workspace {
                 .any(|c| c.is_control() && !c.is_whitespace())
         {
             return Err(CoreError::validation(
-                "Búsqueda: 1–16 términos y hasta 256 bytes.",
+                "Search requires 1–16 terms and supports up to 256 bytes.",
             ));
         }
         let expression = terms
@@ -85,7 +85,7 @@ impl Workspace {
             .join(" AND ");
         let n = input.limit.unwrap_or(30);
         if !(1..=100).contains(&n) {
-            return Err(CoreError::validation("limit de búsqueda debe ser 1–100."));
+            return Err(CoreError::validation("Search limit must be between 1 and 100."));
         }
         let offset: u32 = input
             .cursor
@@ -94,7 +94,7 @@ impl Workspace {
             .transpose()?
             .unwrap_or(0);
         if offset > 100_000 {
-            return Err(CoreError::validation("Cursor de búsqueda supera 100.000."));
+            return Err(CoreError::validation("The search cursor exceeds 100,000."));
         }
         let tx = self.conn.unchecked_transaction()?;
         if let Some(ref id) = input.related_id {
@@ -104,7 +104,7 @@ impl Workspace {
                 EntityKind::Project | EntityKind::Tag | EntityKind::Person
             ) {
                 return Err(CoreError::validation(
-                    "Filtro contextual debe ser proyecto, tag o persona.",
+                    "The context filter must be a project, tag or person.",
                 ));
             }
         }

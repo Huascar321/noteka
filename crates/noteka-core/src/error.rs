@@ -59,7 +59,7 @@ impl From<rusqlite::Error> for CoreError {
             {
                 let mut error = Self::new(
                     ErrorCode::StorageError,
-                    "La operación SQLite fue interrumpida.",
+                    "The SQLite operation was interrupted.",
                 );
                 error.details = json!({"sqlite_interrupt":true});
                 error
@@ -72,16 +72,16 @@ impl From<rusqlite::Error> for CoreError {
             {
                 Self::new(
                     ErrorCode::WorkspaceBusy,
-                    "Workspace ocupado; reintentá la operación.",
+                    "The workspace is busy. Try again.",
                 )
             }
             rusqlite::Error::QueryReturnedNoRows => Self::new(
                 ErrorCode::NotFound,
-                "No se encontró el recurso en este workspace.",
+                "The resource was not found in this workspace.",
             ),
             _ => Self::new(
                 ErrorCode::StorageError,
-                "No se pudo completar la operación SQLite.",
+                "The SQLite operation could not be completed.",
             ),
         }
     }
@@ -90,12 +90,12 @@ impl From<std::io::Error> for CoreError {
     fn from(_: std::io::Error) -> Self {
         Self::new(
             ErrorCode::StorageError,
-            "No se pudo acceder al almacenamiento local.",
+            "Could not access local storage.",
         )
     }
 }
 impl From<serde_json::Error> for CoreError {
     fn from(_: serde_json::Error) -> Self {
-        Self::validation("JSON inválido o campos no admitidos.")
+        Self::validation("Invalid JSON or unsupported fields.")
     }
 }

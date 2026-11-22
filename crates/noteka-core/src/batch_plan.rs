@@ -8,7 +8,7 @@ pub const MAX_BINDINGS: usize = 512;
 pub const MAX_RESPONSE_BYTES: usize = 2_097_152;
 
 pub(crate) fn invalid(reason: &str) -> CoreError {
-    let mut e = CoreError::validation("Plan de cambios inválido.");
+    let mut e = CoreError::validation("Invalid change plan.");
     e.details = json!({"reason":reason});
     e
 }

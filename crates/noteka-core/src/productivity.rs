@@ -10,10 +10,10 @@ use serde_json::{Value, json};
 
 pub(crate) fn civil_date(value: &str) -> Result<NaiveDate> {
     let date = NaiveDate::parse_from_str(value, "%Y-%m-%d")
-        .map_err(|_| CoreError::validation("Fecha civil inválida; usá YYYY-MM-DD."))?;
+        .map_err(|_| CoreError::validation("Invalid date. Use YYYY-MM-DD."))?;
     if value.len() != 10 || date.to_string() != value || !(1..=9999).contains(&date.year()) {
         return Err(CoreError::validation(
-            "Fecha civil debe ser canónica, entre 0001 y 9999.",
+            "Use a canonical date with a year from 0001 to 9999.",
         ));
     }
     Ok(date)
@@ -27,7 +27,7 @@ fn visual(icon: &Option<String>, color: &Option<String>) -> Result<()> {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         {
             return Err(CoreError::validation(
-                "Icono inválido; usá una clave Lucide o image-UUID local en minúsculas.",
+                "Invalid icon. Use a lowercase Lucide key or local image-UUID.",
             ));
         }
     }
@@ -37,7 +37,7 @@ fn visual(icon: &Option<String>, color: &Option<String>) -> Result<()> {
             && color[1..].bytes().all(|b| b.is_ascii_hexdigit());
         if !valid {
             return Err(CoreError::validation(
-                "Color de icono inválido; usá #RRGGBB.",
+                "Invalid icon color. Use #RRGGBB.",
             ));
         }
     }
@@ -64,7 +64,7 @@ pub(crate) fn validate_note_source(source: &NoteSource) -> Result<()> {
             .as_ref()
             .is_some_and(|s| s.is_empty() || s.len() > 128 || s.chars().any(char::is_control))
     {
-        return Err(CoreError::validation("Procedencia de nota inválida."));
+        return Err(CoreError::validation("Invalid note provenance."));
     }
     for date in [&source.created_at, &source.updated_at]
         .into_iter()
@@ -72,7 +72,7 @@ pub(crate) fn validate_note_source(source: &NoteSource) -> Result<()> {
     {
         if date.len() > 64 || chrono::DateTime::parse_from_rfc3339(date).is_err() {
             return Err(CoreError::validation(
-                "Timestamp original de nota inválido.",
+                "Invalid original note timestamp.",
             ));
         }
     }
@@ -81,7 +81,7 @@ pub(crate) fn validate_note_source(source: &NoteSource) -> Result<()> {
 pub(crate) fn validate_tag_activity(value: &str) -> Result<()> {
     if value.len() > 64 || chrono::DateTime::parse_from_rfc3339(value).is_err() {
         return Err(CoreError::validation(
-            "Timestamp de actividad de tag inválido.",
+            "Invalid tag activity timestamp.",
         ));
     }
     Ok(())
@@ -93,7 +93,7 @@ pub(crate) fn validate_note_fields(fields: &NoteFields) -> Result<()> {
     }
     if fields.goal.is_some() && fields.milestone.is_some() {
         return Err(CoreError::validation(
-            "Una página no puede ser Goal y Milestone a la vez.",
+            "A page cannot be both a goal and a milestone.",
         ));
     }
     if let Some(goal) = &fields.goal {
@@ -109,7 +109,7 @@ pub(crate) fn validate_note_fields(fields: &NoteFields) -> Result<()> {
                     .any(|(id, revision)| *revision == 0 || uuid::Uuid::parse_str(id).is_err())
             {
                 return Err(CoreError::validation(
-                    "Snapshot de actividad inválido o excesivo.",
+                    "Invalid or oversized activity snapshot.",
                 ));
             }
         }
@@ -122,7 +122,7 @@ pub(crate) fn validate_note_fields(fields: &NoteFields) -> Result<()> {
                 || uuid::Uuid::parse_str(id).is_ok_and(|v| v.to_string() != *id)
         }) {
             return Err(CoreError::validation(
-                "Goal de Milestone debe ser un ID canónico.",
+                "A milestone's goal must have a canonical ID.",
             ));
         }
     }
@@ -178,7 +178,7 @@ pub(crate) fn validate_person_fields(fields: &PersonFields) -> Result<()> {
         || fields.gallery_order.is_some_and(|order| order > 10_000)
     {
         return Err(CoreError::validation(
-            "Metadatos de persona inválidos o excesivos.",
+            "Person metadata is invalid or exceeds the limit.",
         ));
     }
     Ok(())
@@ -205,7 +205,7 @@ pub(crate) fn payload(kind: &EntityKind, value: Value) -> Result<Value> {
                 validate_note_source(source)?;
             }
             if f.board_order.is_some_and(|order| order > 10_000) {
-                return Err(CoreError::validation("Orden de proyecto supera 10000."));
+                return Err(CoreError::validation("Project order exceeds 10,000."));
             }
             optional_date(&f.start_date)?;
             optional_date(&f.end_date)?;
@@ -215,11 +215,11 @@ pub(crate) fn payload(kind: &EntityKind, value: Value) -> Result<Value> {
                 .is_some_and(|(s, e)| e < s)
             {
                 return Err(CoreError::validation(
-                    "El fin del proyecto precede al inicio.",
+                    "The project end date precedes its start date.",
                 ));
             }
             if f.purpose.len() > 16_384 {
-                return Err(CoreError::validation("Propósito supera 16 KiB."));
+                return Err(CoreError::validation("The purpose exceeds 16 KiB."));
             }
             serde_json::to_value(f)?
         }
@@ -251,14 +251,14 @@ impl Workspace {
                     .info()?
                     .timezone
                     .parse()
-                    .map_err(|_| CoreError::validation("Zona de workspace inválida."))?;
+                    .map_err(|_| CoreError::validation("Invalid workspace time zone."))?;
                 Utc::now().with_timezone(&tz).date_naive().to_string()
             }
         };
         let n = limit(input.limit)?;
         let (time, key) = cursor(input.cursor.as_deref())?;
         if (input.view == WorkflowView::Context) != input.related_id.is_some() {
-            return Err(CoreError::validation("Sólo context requiere related_id."));
+            return Err(CoreError::validation("Only the context filter requires related_id."));
         }
         let tx = self.conn.unchecked_transaction()?;
         if let Some(ref id) = input.related_id {
@@ -268,7 +268,7 @@ impl Workspace {
                 EntityKind::Project | EntityKind::Tag | EntityKind::Person
             ) {
                 return Err(CoreError::validation(
-                    "Contexto debe ser proyecto, tag o persona.",
+                    "Context must be a project, tag or person.",
                 ));
             }
         }

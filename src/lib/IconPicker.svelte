@@ -74,7 +74,7 @@
         {/each}
       </div>
       <div class="icon-actions">
-        <button type="button" onclick={() => { paint(null); open = false; }}>Restablecer color</button>
+        <button type="button" onclick={() => { paint(null); open = false; }}>Reset color</button>
         <button type="button" class="primary" onclick={() => open = false}>Done</button>
       </div>
     </div>

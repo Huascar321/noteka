@@ -569,7 +569,7 @@ fn view_membership_orders_and_partial_metadata_are_explicit() {
         json!({"inbox":false,"due_date":"2026-10-11"}),
     );
     let done = f.create("task", "Completa", json!({"state":"done","inbox":true}));
-    let no_due = f.create("task", "Sin fecha", json!({"due_date":null}));
+    let no_due = f.create("task", "No date", json!({"due_date":null}));
     assert_eq!(
         ordered("tasks_inbox"),
         vec![

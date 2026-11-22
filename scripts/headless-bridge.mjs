@@ -120,7 +120,7 @@ const server=createServer(async(req,res)=>{
         if(input.workspace===undefined){
           // Arranque sin preferencia: el núcleo real responde not_found y la UI
           // muestra la bienvenida. No se usa el workspace sintético del test.
-          result={api_version:1,request_id:randomUUID(),ok:false,error:{code:'not_found',message:'La ruta no contiene un workspace Noteka.',details:{}}};
+          result={api_version:1,request_id:randomUUID(),ok:false,error:{code:'not_found',message:'This path does not contain a Noteka workspace.',details:{}}};
         } else {
           const path=confined(input.workspace);
           const instrument={...homeRead};

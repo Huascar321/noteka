@@ -116,7 +116,7 @@ pub(crate) fn ask(
         if agent_storage::active_lease(&tx)?.is_some() {
             let mut e = CoreError::new(
                 ErrorCode::WorkspaceBusy,
-                "Ya hay una ejecución del harness en curso.",
+                "A harness run is already in progress.",
             );
             e.details = json!({"reason":"agent_busy"});
             return Err(e);
@@ -550,28 +550,28 @@ fn finish(
 
 fn system_prompt(allow_apply: bool) -> Result<String> {
     let mut tools = vec![
-        "retrieval.search: busca fragmentos locales con fuentes. Input: {query, mode?: hybrid|semantic|lexical, limit?, budget_bytes?, job_id?, attachment_id?, extractor?, include_stale?}.",
-        "entity.get: lee una entidad por id. Input: {id}.",
-        "database.query: consulta una colección. Input: el DTO DatabaseQuery del catálogo.",
-        "changes.preview: valida un BatchPlan y devuelve un recibo. Input: BatchPlan v1.",
+        "retrieval.search: search local fragments with sources. Input: {query, mode?: hybrid|semantic|lexical, limit?, budget_bytes?, job_id?, attachment_id?, extractor?, include_stale?}.",
+        "entity.get: read an entity by ID. Input: {id}.",
+        "database.query: query a collection. Input: the DatabaseQuery DTO from the catalog.",
+        "changes.preview: validate a BatchPlan and return a receipt. Input: BatchPlan v1.",
     ];
     if allow_apply {
-        tools.push("changes.apply: aplica un plan SÓLO con plan y recibo exactos de un preview de esta ejecución. Input: {plan, expected}.");
+        tools.push("changes.apply: apply a plan ONLY with the exact plan and receipt from a preview in this run. Input: {plan, expected}.");
     }
     let catalog = crate::describe();
     let schema = |name: &str| {
         serde_json::to_string(&catalog["inputs"][name])
-            .unwrap_or_else(|_| "\"no disponible\"".into())
+            .unwrap_or_else(|_| "\"unavailable\"".into())
     };
     Ok(format!(
-        "Eres el harness local de Noteka. Respondés en español y sólo con JSON estricto, sin markdown ni texto adicional.\n\
-         Cada turno debe ser una de estas dos formas:\n\
-         {{\"type\":\"tool_call\",\"tool\":\"<nombre>\",\"input\":<objeto>}}\n\
-         {{\"type\":\"final\",\"answer\":\"<texto>\",\"citations\":[{{\"job_id\":\"...\",\"generation_id\":\"...\",\"ordinal\":1,\"quote\":\"...\"}}],\"insufficient_evidence\":false}}\n\
-         Reglas: una sola herramienta por turno; no inventes hechos ni fuentes; si no hay evidencia suficiente usá insufficient_evidence=true y citations=[]; cada cita debe copiar texto exacto de un fragmento devuelto por retrieval.search. No tenés SQL, shell, archivos ni operaciones fuera de la lista.\n\
-         Herramientas permitidas:\n- {}\n\
-         Esquemas de entrada disponibles (referencia): entity.get={}\n database.query={}\n changes.preview={}\n\
-         Ejemplo mínimo de changes.preview: {{\"version\":1,\"batch_id\":\"<uuid>\",\"steps\":[{{\"key\":\"one\",\"operation\":\"entity.create\",\"input\":{{\"kind\":\"note\",\"title\":\"Nota\"}},\"bindings\":[]}}],\"checks\":[]}}. Para aplicar, usá el plan y el recibo exactos del preview.",
+        "You are the local Noteka harness. Respond in English using strict JSON without Markdown or extra text.\n\
+         Use one of these two formats for each turn:\n\
+         {{\"type\":\"tool_call\",\"tool\":\"<name>\",\"input\":<object>}}\n\
+         {{\"type\":\"final\",\"answer\":\"<text>\",\"citations\":[{{\"job_id\":\"...\",\"generation_id\":\"...\",\"ordinal\":1,\"quote\":\"...\"}}],\"insufficient_evidence\":false}}\n\
+         Use one tool per turn. Never invent facts or sources. If evidence is insufficient, use insufficient_evidence=true and citations=[]. Each quote must copy the exact text of a fragment returned by retrieval.search, in its original language. SQL, shell, filesystem access and unlisted operations are unavailable.\n\
+         Available tools:\n- {}\n\
+         Input schemas (reference): entity.get={}\n database.query={}\n changes.preview={}\n\
+         Minimal changes.preview example: {{\"version\":1,\"batch_id\":\"<uuid>\",\"steps\":[{{\"key\":\"one\",\"operation\":\"entity.create\",\"input\":{{\"kind\":\"note\",\"title\":\"Note\"}},\"bindings\":[]}}],\"checks\":[]}}. To apply changes, use the exact plan and receipt from the preview.",
         tools.join("\n- "),
         schema("entity.get"),
         schema("database.query"),

@@ -1,6 +1,6 @@
 # Projects en Home
 
-La sección abre **Board**, con Active/Planned/Board y cinco columnas compactas:
+La sección abre **Board**, con Board/Active/Planned y cinco columnas compactas:
 Planned, Doing, Ongoing, Done y On Hold. Active reúne Doing/Ongoing; Planned
 muestra los planificados. El tablero se desplaza horizontalmente dentro de su
 sección en ventanas estrechas.

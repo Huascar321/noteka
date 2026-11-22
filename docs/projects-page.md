@@ -12,9 +12,9 @@ progreso calculados desde originales locales.
 
 | Vista | Alcance local |
 | --- | --- |
+| Board | Cinco columnas y movimiento atómico existente. |
 | Active | Doing y Ongoing, agrupados por estado. |
 | Planned | Proyectos Planned. |
-| Board | Cinco columnas y movimiento atómico existente. |
 | Deadlines | Lista de proyectos no Done con fecha Fin de proyecto válida, ascendente. |
 | Completed | Proyectos Done. |
 | On Hold | Proyectos on_hold. |
