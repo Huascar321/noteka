@@ -13,6 +13,9 @@ fondo y funcionan en ambos temas. Las claves previas siguen funcionando, incluso
 cuando Icona requiere un equivalente semántico: por ejemplo, Goals usa una
 bandera, Travel un avión de papel y Book un marcador. La correspondencia completa
 y sus adaptaciones están en [la procedencia](../third-party/icona/README.md).
+Task usa una hoja rellena con un solo renglón y Tag una etiqueta rellena.
+Notes y Notes → All comparten la hoja de dos renglones.
+Checklist tiene su propia figura de lista con checks.
 
 Los campos opcionales `icon`/`icon_color` y el selector siguen vigentes. Rust valida
 `[a-z0-9-]`, hasta40 bytes, y `#RRGGBB`. Una clave `image-<UUID hexadecimal sin
@@ -20,10 +23,12 @@ guiones>` conserva su adjunto local original con [los límites del lector de
 imágenes](tasks-reference.md). La migración visual no reescribe entidades, logos,
 relaciones ni documentos. Los nombres desconocidos y las imágenes no disponibles
 usan el documento de fallback. Los iconos decorativos llevan `aria-hidden`; las
-etiquetas de sus botones se conservan. No se acepta SVG de una entidad.
+etiquetas de sus botones se conservan. **Upload image** importa PNG y SVG locales
+de hasta 1 MiB. SVG se muestra como imagen, con su original como adjunto.
+**Remove icon** quita la personalización y recupera el icono predeterminado.
 
 Marca, controles nativos de ventana y marcas de estado de tareas conservan su
-presentación; el toggle lateral sí usa AppIcon. El guion pendiente sigue blanco.
+presentación; el toggle lateral sí usa AppIcon. Los checkboxes de Doing y Done comparten el tinte de la acción primaria. Doing usa un guion blanco y Done un check blanco.
 
 ## Movimiento
 
@@ -48,8 +53,8 @@ navegar y queda registrado en consola.
 - `scripts/icon-catalog.mjs` fija revisión, variantes, adaptaciones y Jelly en los
   nueve accesos; `SIDEBAR_MOTION_DURATION_MS` centraliza su duración.
 - `third-party/icona/assets.json` contiene66 variantes oficiales seleccionadas y
-  nueve escenas con la misma receta Jelly; el generador deduplica en71 SVG para85
-  claves y una definición CSS compartida. Las figuras y el catálogo estático se conservan.
+  nueve escenas con la misma receta Jelly. El generador deduplica en 72 SVG para
+  85 claves y una definición CSS compartida.
 - `npm run icons:generate` genera el catálogo estático y el módulo CSS diferido,
   validando tags/atributos/referencias locales y namespace de máscaras.
 - `npm run icons:check`, incluido en build, contrasta recursos y avisos MIT en

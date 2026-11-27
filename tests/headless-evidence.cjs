@@ -121,7 +121,7 @@ async (page) => {
         await page.keyboard.press('Space');
         expect(!await summary.evaluate(n => n.parentElement.open), 'Space cierra procedencia');
         await page.keyboard.press('Tab');
-        expect(await page.evaluate(() => document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'), 'Tab conserva foco visible');
+        expect(await page.evaluate(() => document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'none' && getComputedStyle(document.activeElement).boxShadow.includes('0px -2px')), 'Tab conserva foco visible');
       }
     }
     for (const term of ['145', 'true', 'DIV', '2026', 'DO_NOT_EXECUTE', 'longtail']) {

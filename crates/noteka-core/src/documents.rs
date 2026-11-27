@@ -1,10 +1,10 @@
 use crate::{
     contracts::*,
-    entities::{MAX_BLOCKS, get},
+    entities::{MAX_BLOCKS, cursor, get, limit, page},
     error::*,
     workspace::{Workspace, publish},
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use std::{collections::HashSet, fs, path::Path};
 
@@ -70,14 +70,18 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
         }
         match b.r#type {
             BlockKind::Heading if !a["level"].as_u64().is_some_and(|n| (1..=3).contains(&n)) => {
-                return Err(CoreError::validation("A heading requires a level from 1 to 3."));
+                return Err(CoreError::validation(
+                    "A heading requires a level from 1 to 3.",
+                ));
             }
             BlockKind::OrderedList
                 if !a["start"]
                     .as_u64()
                     .is_some_and(|n| (1..=1_000_000).contains(&n)) =>
             {
-                return Err(CoreError::validation("The list requires a positive start value."));
+                return Err(CoreError::validation(
+                    "The list requires a positive start value.",
+                ));
             }
             BlockKind::TaskItem if !a["checked"].is_boolean() => {
                 return Err(CoreError::validation(
@@ -124,10 +128,16 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
                 | BlockKind::Image
                 | BlockKind::File
                 | BlockKind::CollectionView
+                | BlockKind::Subtasks
         ) && !b.content.is_empty()
         {
             return Err(CoreError::validation(
                 "An atomic block cannot contain inline text.",
+            ));
+        }
+        if matches!(b.r#type, BlockKind::Subtasks) && parent.is_some() {
+            return Err(CoreError::validation(
+                "A subtasks block must be at the top level.",
             ));
         }
         if matches!(b.r#type, BlockKind::ListItem)
@@ -189,7 +199,9 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
                 || matches!(b.r#type, BlockKind::TaskList)
                     && !matches!(child.r#type, BlockKind::TaskItem)
             {
-                return Err(CoreError::validation("This child is incompatible with the list."));
+                return Err(CoreError::validation(
+                    "This child is incompatible with the list.",
+                ));
             }
             walk(child, v, ids, Some(&b.r#type))?;
         }
@@ -202,9 +214,93 @@ pub(crate) fn validate(d: &Document) -> Result<()> {
 }
 pub(crate) fn safe_link(s: &str) -> bool {
     !s.chars().any(char::is_control)
-        && ["https://", "http://", "mailto:"]
+        && (["https://", "http://", "mailto:"]
             .iter()
             .any(|p| s.starts_with(p))
+            || s.strip_prefix("noteka://note/")
+                .or_else(|| s.strip_prefix("noteka://task/"))
+                .is_some_and(|target| {
+                    uuid::Uuid::parse_str(target)
+                        .is_ok_and(|id| id.hyphenated().to_string() == target)
+                }))
+}
+
+fn contains_page_link(blocks: &Value, href: &str) -> bool {
+    fn entries(value: &Value) -> &[Value] {
+        value.as_array().map_or(&[], Vec::as_slice)
+    }
+    entries(blocks).iter().any(|block| {
+        entries(&block["content"]).iter().any(|text| {
+            text["type"] == "text"
+                && entries(&text["marks"])
+                    .iter()
+                    .any(|mark| mark["type"] == "link" && mark["href"].as_str() == Some(href))
+        }) || contains_page_link(&block["children"], href)
+    })
+}
+
+impl Workspace {
+    pub fn document_backlinks(&self, input: ListBacklinks) -> Result<BacklinkPage> {
+        let size = limit(input.limit)?;
+        let (after_title, after_id) = cursor(input.cursor.as_deref())?;
+        let kind: String = self
+            .conn
+            .query_row(
+                "SELECT kind FROM entities WHERE id=?1 AND kind IN ('note','task')",
+                [&input.entity_id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| CoreError::new(ErrorCode::NotFound, "Page not found."))?;
+        let href = format!("noteka://{kind}/{}", input.entity_id);
+        // Documents are serialized as JSON by the core. The URI check limits
+        // decoding to candidates; the block walk distinguishes links from text.
+        let mut statement = self.conn.prepare(
+            "SELECT e.id, e.kind, e.title, json_extract(e.payload,'$.icon'),
+                    json_extract(e.payload,'$.icon_color'), d.json
+             FROM documents d JOIN entities e ON e.id=d.entity_id
+             WHERE e.kind IN ('note','task') AND e.archived_at IS NULL AND e.id<>?1
+                   AND instr(d.json, ?2)>0
+             ORDER BY e.title COLLATE BINARY, e.id",
+        )?;
+        let mut rows = statement.query(params![input.entity_id, href])?;
+        let mut total = 0;
+        let mut items = Vec::new();
+        while let Some(row) = rows.next()? {
+            let raw: String = row.get(5)?;
+            let document: Value = serde_json::from_str(&raw)?;
+            if !contains_page_link(&document["blocks"], &href) {
+                continue;
+            }
+            total += 1;
+            let id: String = row.get(0)?;
+            let title: String = row.get(2)?;
+            if items.len() <= size as usize
+                && (title.as_str(), id.as_str()) > (after_title.as_str(), after_id.as_str())
+            {
+                let kind: String = row.get(1)?;
+                items.push(BacklinkSource {
+                    id,
+                    title,
+                    kind: if kind == "task" {
+                        EntityKind::Task
+                    } else {
+                        EntityKind::Note
+                    },
+                    icon: row.get(3)?,
+                    icon_color: row.get(4)?,
+                });
+            }
+        }
+        let Page { items, next_cursor } = page(items, size, |entry| {
+            json!([entry.title, entry.id]).to_string()
+        });
+        Ok(BacklinkPage {
+            total,
+            items,
+            next_cursor,
+        })
+    }
 }
 pub(crate) fn attachment_ids(value: &Value) -> HashSet<String> {
     fn walk(v: &Value, out: &mut HashSet<String>) {
@@ -370,6 +466,7 @@ fn markdown(b: &Block) -> String {
             a["collection_id"].as_str().unwrap_or(""),
             a["view_id"].as_str().unwrap_or("")
         ),
+        BlockKind::Subtasks => "[Sub-Tasks]".into(),
         _ => inline,
     }
 }

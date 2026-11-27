@@ -10,6 +10,14 @@ async page => {
   stage='edit contact';await open();const values={Title:'Engineer',Location:'Example City',Phone:'+1 555 0100',Email:'person@example.test',Instagram:'@synthetic',LinkedIn:'synthetic-link', 'Twitter/X':'@synthetic',Website:'https://example.test'};
   for(const [label,value] of Object.entries(values))await pane().getByLabel(label,{exact:true}).fill(value);
   const input=pane().getByLabel('New interest');await input.fill('Books, music');await pane().getByRole('button',{name:'Add interest',exact:true}).click();await input.fill('Travel');await input.press('Enter');check(await pane().getByRole('button',{name:'Remove interest Books, music'}).isVisible(),'Interest with comma stays one item');
+  for (const item of ['Climbing','Cycling']) { await input.fill(item); await input.press('Enter'); }
+  const interests=pane().getByRole('group',{name:'Interests',exact:true});
+  await interests.getByRole('button',{name:'Show all interests (2 more)',exact:true}).click();
+  const interestList=page.getByRole('dialog',{name:'Interests',exact:true});
+  check(await interests.locator('.person-value-chip').count()===2,'Interests show two values in the field');
+  for (const item of ['Climbing','Cycling']) await interestList.getByRole('button',{name:`Remove interest ${item}`,exact:true}).click();
+  await page.keyboard.press('Escape');await interestList.waitFor({state:'hidden'});
+  check(await interests.locator('.relation-more').count()===0,'Removing interests from the list updates the preview');
   await input.fill('Travel');await pane().getByRole('button',{name:'Add interest',exact:true}).click();check(await pane().getByRole('alert').filter({hasText:'already listed'}).isVisible(),'Duplicate interest is rejected without data loss');
   await pane().getByRole('button',{name:'Remove interest Travel'}).click();await input.fill('Travel');await pane().getByRole('button',{name:'Add interest',exact:true}).click();await pane().getByRole('button',{name:/^Save/}).click();await page.waitForFunction(()=>!document.querySelector('.peek:not(.peek-hidden) .save-status.warning'));
   const saved=await control('get',{id:person.id});check(saved.payload.job_title==='Engineer' && saved.payload.email==='person@example.test' && saved.payload.company==='Example Co','Save persists contacts and preserves existing fields');check(JSON.stringify(saved.payload.interests)==='["Books, music","Travel"]','Interests persist as distinct items');

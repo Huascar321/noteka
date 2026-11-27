@@ -106,6 +106,141 @@ fn item<'a>(page: &'a Value, e: &Value) -> &'a Value {
 }
 
 #[test]
+fn subtasks_are_paginated_local_tasks_and_reject_invalid_parents() {
+    let f = F::new();
+    let document = json!({"schema_version":2,"blocks":[{"id":"subtasks","type":"subtasks","content":[]}]});
+    let parent = f.ok(
+        "entity.create",
+        json!({"kind":"task","title":"Parent","document":document}),
+    );
+    assert_eq!(parent["document"], document);
+    assert!(parent["document_editable"].as_bool().unwrap());
+    let first = f.create("task", "First", json!({"parent_task_id":parent["id"]}));
+    let second = f.create("task", "Second", json!({"parent_task_id":parent["id"],"state":"doing"}));
+    let nested = f.create("task", "Nested", json!({"parent_task_id":first["id"]}));
+    let other = f.create("note", "Not a task", json!({}));
+    let unknown = uuid::Uuid::new_v4().to_string();
+
+    let page = f.ok("entity.list", json!({"parent_task_id":parent["id"],"limit":1}));
+    assert_eq!(page["items"][0]["id"], first["id"]);
+    let page = f.ok("entity.list", json!({"parent_task_id":parent["id"],"limit":1,"cursor":page["next_cursor"]}));
+    assert_eq!(page["items"][0]["id"], second["id"]);
+    assert!(page["next_cursor"].is_null());
+    assert_eq!(
+        f.ok("entity.list", json!({"parent_task_id":first["id"]}))["items"][0]["id"],
+        nested["id"]
+    );
+
+    for invalid in [&parent["id"], &nested["id"], &other["id"], &json!(unknown)] {
+        assert!(!f.call("entity.update", json!({"id":parent["id"],"expected_revision":1,"payload":{"parent_task_id":invalid}})).ok);
+    }
+    let parent_without_block = f.ok(
+        "entity.update",
+        json!({"id":parent["id"],"expected_revision":1,"document":{"schema_version":2,"blocks":[]}}),
+    );
+    assert_eq!(
+        f.ok("entity.list", json!({"parent_task_id":parent["id"]}))["items"].as_array().unwrap().len(),
+        2
+    );
+    f.ok("entity.archive", json!({"id":parent["id"],"expected_revision":parent_without_block["revision"]}));
+    assert!(!f.call("entity.create", json!({"kind":"task","title":"New child","payload":{"parent_task_id":parent["id"]}})).ok);
+    let updated = f.ok("entity.update", json!({"id":first["id"],"expected_revision":1,"payload":{"state":"done","board_order":0}}));
+    assert_eq!(updated["payload"]["parent_task_id"], parent["id"]);
+    assert_eq!(updated["payload"]["board_order"], 0);
+}
+
+#[test]
+fn today_project_groups_order_by_planned_before_pagination() {
+    let f = F::new();
+    let project = f.create("project", "Active", json!({"state":"doing"}));
+    let inactive = f.create("project", "Planned project", json!({"state":"planned"}));
+    let later = f.create(
+        "task",
+        "Later",
+        json!({"state":"doing","planned_date":"2026-10-16","due_date":"2026-10-10","priority":"high"}),
+    );
+    let early = f.create(
+        "task",
+        "Early",
+        json!({"planned_date":"2026-10-12","due_date":"2026-10-19"}),
+    );
+    let early_newer = f.create("task", "Early newer", json!({"planned_date":"2026-10-12"}));
+    let early_high = f.create(
+        "task",
+        "Early high",
+        json!({"planned_date":"2026-10-12","priority":"high"}),
+    );
+    let early_low = f.create(
+        "task",
+        "Early low",
+        json!({"planned_date":"2026-10-12","priority":"low"}),
+    );
+    let unplanned = f.create("task", "Unplanned", json!({"due_date":"2026-10-08"}));
+    let unplanned_high = f.create("task", "Unplanned high", json!({"priority":"high"}));
+    let done = f.create(
+        "task",
+        "Done",
+        json!({"planned_date":"2026-10-01","state":"done"}),
+    );
+    let inactive_task = f.create("task", "Inactive", json!({"planned_date":"2026-10-01"}));
+    f.create("task", "Unlinked", json!({"planned_date":"2026-10-01"}));
+    for task in [
+        &later,
+        &early,
+        &early_newer,
+        &early_high,
+        &early_low,
+        &unplanned,
+        &unplanned_high,
+        &done,
+    ] {
+        f.link(task, &project, "project");
+    }
+    f.link(&inactive_task, &inactive, "project");
+
+    let first = f.ok(
+        "home.query",
+        json!({"view":"tasks_projects_in_progress","limit":3,"as_of":"2026-10-12"}),
+    );
+    assert_eq!(first["matching_count"], 7);
+    assert_eq!(first["groups"][0]["project_id"], project["id"]);
+    assert_eq!(
+        first["groups"][0]["entity_ids"],
+        json!([early_high["id"], early_newer["id"], early["id"]])
+    );
+    assert_eq!(first["items"][2]["metadata"]["planned_date"], "2026-10-12");
+    assert_eq!(first["items"][2]["metadata"]["due_date"], "2026-10-19");
+
+    let second = f.ok(
+        "home.query",
+        json!({"view":"tasks_projects_in_progress","limit":3,"cursor":first["next_cursor"]}),
+    );
+    assert_eq!(
+        second["groups"][0]["entity_ids"],
+        json!([early_low["id"], later["id"], unplanned_high["id"]])
+    );
+    let third = f.ok(
+        "home.query",
+        json!({"view":"tasks_projects_in_progress","limit":3,"cursor":second["next_cursor"]}),
+    );
+    assert_eq!(third["groups"][0]["entity_ids"], json!([unplanned["id"]]));
+    assert!(third["next_cursor"].is_null());
+
+    let titles = |view| {
+        f.query(view)["items"].as_array().unwrap().iter()
+            .map(|item| item["entity"]["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(titles("tasks_scheduled"), ["Early", "Later", "Unplanned"]);
+    assert_eq!(titles("tasks_no_due"), ["Unlinked", "Inactive", "Early high", "Early newer", "Early low", "Unplanned high"]);
+    assert_eq!(titles("tasks_active_projects"), ["Inactive", "Early high", "Early newer", "Early", "Early low", "Later", "Unplanned high", "Unplanned"]);
+
+    f.create("task", "Inbox later", json!({"planned_date":"2026-10-13","priority":"high"}));
+    f.create("task", "Inbox unplanned", json!({"priority":"high"}));
+    f.create("task", "Inbox first by priority", json!({"planned_date":"2026-10-01","priority":"high"}));
+    assert_eq!(titles("tasks_inbox"), ["Inbox first by priority", "Unlinked", "Inbox later", "Inbox unplanned"]);
+}
+
+#[test]
 fn today_workflow_differences_civil_defaults_and_strict_cursors() {
     let f = F::new();
     let late = f.create("task", "Late", json!({"due_date":"2026-10-11"}));
@@ -573,8 +708,8 @@ fn view_membership_orders_and_partial_metadata_are_explicit() {
     assert_eq!(
         ordered("tasks_inbox"),
         vec![
-            todo["id"].as_str().unwrap(),
-            no_due["id"].as_str().unwrap()
+            no_due["id"].as_str().unwrap(),
+            todo["id"].as_str().unwrap()
         ]
     );
     assert_eq!(ordered("tasks_done"), vec![done["id"].as_str().unwrap()]);
@@ -1141,6 +1276,26 @@ fn notes_general_includes_voice_without_changing_the_existing_library_query() {
         &f,
         json!({"view":"notes_library","as_of":"2026-10-12","limit":1,"cursor":first["next_cursor"]}),
     );
+}
+
+#[test]
+fn note_rows_expose_original_dates_without_replacing_local_timestamps() {
+    let f = F::new();
+    let note = f.create(
+        "note",
+        "Imported note with a creation date",
+        json!({"source":{
+            "provider":"notion",
+            "collection":"Notes",
+            "created_at":"2026-08-09T01:45:00Z"
+        }}),
+    );
+    let page = f.query("notes_general");
+    let row = &page["items"][0];
+    assert_eq!(row["entity"]["created_at"], note["created_at"]);
+    assert_eq!(row["entity"]["updated_at"], note["updated_at"]);
+    assert_eq!(row["metadata"]["source_created_at"], "2026-08-09T01:45:00Z");
+    assert!(row["metadata"]["source_updated_at"].is_null());
 }
 
 #[test]

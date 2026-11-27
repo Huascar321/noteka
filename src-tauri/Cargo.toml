@@ -5,6 +5,8 @@ edition.workspace = true
 
 [features]
 native-smoke = ["dep:rusqlite"]
+# Medición de rendimiento (scripts/perf/native.mjs); excluyente con native-smoke.
+native-perf = []
 custom-protocol = ["tauri/custom-protocol"]
 
 [lib]

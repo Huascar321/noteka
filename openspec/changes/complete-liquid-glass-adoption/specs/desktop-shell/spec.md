@@ -34,8 +34,8 @@ Las acciones New de creación en barras, cabeceras y filas contextuales SHALL mo
 
 ### Requirement: Foco visible según modalidad de interacción
 
-El escritorio SHALL ocultar el anillo de foco provocado por puntero y SHALL conservar un indicador visible al navegar por teclado. MUST preservar indicadores de selección y arrastre.
+El escritorio SHALL mantener el foco de puntero sin anillo y SHALL conservar un indicador visible al navegar por teclado. MUST preservar indicadores de selección y arrastre.
 
 #### Scenario: Foco por puntero y teclado
 - **WHEN** se activa un control mediante puntero y después se navega mediante teclado
-- **THEN** el primer foco no muestra el anillo y el foco de teclado vuelve a mostrarlo sin alterar la selección
+- **THEN** el primer foco no muestra anillo y el foco de teclado usa el indicador vigente sin alterar la selección

@@ -33,7 +33,7 @@ window.notekaHomeSmoke = async (h, stage) => {
         el=panel('person').querySelector('.home-open');el.scrollIntoView({block:'center'});el.focus();await delay();
         if(document.hasFocus() && document.activeElement===el && el.matches(':focus')) break;
       }
-      assert(document.activeElement===el && el.matches(':focus') && getComputedStyle(el).outlineStyle!=='none',`Tema ${info.theme}: foco/nombre de tarjeta visible a ${width}`);
+      assert(document.activeElement===el && el.matches(':focus') && getComputedStyle(el).outlineStyle==='none'&&getComputedStyle(el).boxShadow.includes('0px -2px'),`Tema ${info.theme}: foco/nombre de tarjeta visible a ${width}`);
       const rect=el.getBoundingClientRect();assert(rect.left>=0&&rect.right<=innerWidth&&el.getAttribute('aria-label'),`Tema ${info.theme}: título largo/control visible a ${width}`);
       el.blur();document.querySelector('.home').scrollTop=0;await delay();
       await wait(()=>document.querySelector('.home-cover').getBoundingClientRect().top>=0,'portada visible antes de captura');
@@ -42,7 +42,7 @@ window.notekaHomeSmoke = async (h, stage) => {
     const css=getComputedStyle(document.documentElement);
     const luminance=hex=>{let color=hex.trim().slice(1);if(color.length===3)color=[...color].map(c=>c+c).join('');if(!/^[a-f0-9]{6}$/i.test(color))throw new Error('Token de contraste no soportado: '+hex);const c=color.match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2];};
     const contrast=(a,b)=>{const x=luminance(css.getPropertyValue(a)),y=luminance(css.getPropertyValue(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
-    for(const [fg,bg,min] of [['--text','--bg',4.5],['--muted','--surface',4.5],['--section-text','--section-bg',4.5],['--error','--error-bg',4.5],['--warning','--warning-bg',4.5],['--focus','--control',3],['--control-border','--control',3]]) assert(contrast(fg,bg)>=min,`Tema ${info.theme}: contraste ${fg}/${bg} >=${min}:1`);
+    for(const [fg,bg,min] of [['--text','--bg',4.5],['--muted','--surface',4.5],['--section-text','--section-bg',4.5],['--error','--error-bg',4.5],['--warning','--warning-bg',4.5],['--keyboard-focus-ink','--control',3],['--control-border','--control',3]]) assert(contrast(fg,bg)>=min,`Tema ${info.theme}: contraste ${fg}/${bg} >=${min}:1`);
     await view('project','Board');panel('project').scrollIntoView({block:'start'});await delay();await control('capture',{name:`home-${info.theme}-board`});
   };
   if(stage==='layout') {await wait(settled,'Home layouts');await changeTheme(info.theme);await layouts();return;}
@@ -141,8 +141,7 @@ window.notekaHomeSmoke = async (h, stage) => {
   await control('home_seed',{date:day}); await refreshHome(); await wait(settled,'corpus Home 51');
   assert(![...panel('task').querySelectorAll('.home-tabs button')].some(b => b.textContent.trim() === 'Active Projects (In Progress)'), 'Sin tab duplicada Active Projects (In Progress)');
   for (const [kind,label,v] of [['task','Today','tasks_projects_in_progress'],['task','All Active Projects','tasks_active_projects'],['task','Inbox','tasks_inbox'],['task','All','tasks_all'],['task','Done','tasks_done'],['note','Notes','notes_all'],['note','Inbox','notes_inbox'],['project','Active','projects_active'],['project','Planned','projects_planned'],['project','Board','projects_board'],['tag','Recent','tags_recent'],['tag','A–Z','tags_alphabetical'],['tag','Types','tags_types'],['person','Contacts','people_contacts'],['person','New','people_new'],['person','Updated','people_updated']]) {
-    if(label==='Done') { await within(panel('task'),'More views'); await within(panel('task'),'Done'); await wait(()=>ready('task'),'vista Done'); }
-    else await view(kind,label);
+    await view(kind,label);
     const expected=await control('home',{view:v});const first=rowIds(kind);
     assert(first.length===50 && first.every(id=>expected.items.some(i=>i.entity.id===id)),`${v}: primera página UI/CLI acotada y mismos IDs`);
     await within(panel(kind),'Siguiente '+panel(kind).getAttribute('aria-label'));await wait(()=>ready(kind)&&rowIds(kind).length>0&&rowIds(kind).every(id=>!first.includes(id)),'segunda página '+v);

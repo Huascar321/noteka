@@ -63,6 +63,7 @@ pub const READ: &[&str] = &[
     "collection.get",
     "collection.list",
     "database.query",
+    "document.backlinks",
     "entity.get",
     "entity.list",
     "external.list",
@@ -124,6 +125,7 @@ pub const EXCLUDED: &[&str] = &[
     "workspace.backup",
     "workspace.restore",
     "attachment.import",
+    "attachment.import_icon",
     "attachment.read",
     "document.export",
 ];
@@ -165,6 +167,7 @@ pub fn operation_access(op: &Operation) -> Access {
         | CollectionGet(_)
         | CollectionList(_)
         | DatabaseQuery(_)
+        | DocumentBacklinks(_)
         | EntityGet(_)
         | EntityList(_)
         | ExternalList(_)
@@ -215,7 +218,7 @@ pub fn operation_access(op: &Operation) -> Access {
         | ViewSave(_) => Access::Write,
         AgentAsk(_) | ExtractionRun(_) => Access::Run,
         WorkspaceCreate(_) | WorkspaceOpen(_) | WorkspaceBackup(_) | WorkspaceRestore(_)
-        | AttachmentImport(_) | AttachmentRead(_) | DocumentExport(_) => Access::Excluded,
+        | AttachmentImport(_) | AttachmentImportIcon(_) | AttachmentRead(_) | DocumentExport(_) => Access::Excluded,
     }
 }
 pub fn denied() -> CoreError {

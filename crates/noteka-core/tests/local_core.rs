@@ -60,6 +60,74 @@ fn code(response: Response) -> String {
 }
 
 #[test]
+fn note_url_accepts_web_addresses_and_an_explicit_blank() {
+    let f = Fixture::new();
+    let note = f.ok(
+        "entity.create",
+        json!({"kind":"note","title":"URL","payload":{"url":"https://example.com/guide?q=one#top"}}),
+    );
+    assert_eq!(note["payload"]["url"], "https://example.com/guide?q=one#top");
+    let cleared = f.ok(
+        "entity.update",
+        json!({"id":note["id"],"expected_revision":note["revision"],"payload":{"url":""}}),
+    );
+    assert_eq!(cleared["payload"]["url"], "");
+    for url in ["file:///tmp/example", "https://", "https://ex ample.org"] {
+        assert_eq!(
+            code(f.call(
+                "entity.create",
+                json!({"kind":"note","title":"Invalid URL","payload":{"url":url}}),
+            )),
+            "validation_error"
+        );
+    }
+}
+
+#[test]
+fn initial_relations_are_unique_and_commit_with_the_note() {
+    let f = Fixture::new();
+    let a = f.ok(
+        "entity.create",
+        json!({"kind":"tag","title":"A","payload":{"classification":"topic"}}),
+    );
+    let b = f.ok(
+        "entity.create",
+        json!({"kind":"tag","title":"B","payload":{"classification":"topic"}}),
+    );
+    let first = json!({"kind":"tag","target_id":a["id"]});
+    let second = json!({"kind":"tag","target_id":b["id"]});
+    let invalid = f.call(
+        "entity.create",
+        json!({"kind":"note","title":"Rejected","contexts":[first,{"kind":"project","target_id":b["id"]}]}),
+    );
+    assert_eq!(code(invalid), "validation_error");
+    assert_eq!(
+        f.ok("relation.list", json!({"entity_id":a["id"]}))["items"],
+        json!([])
+    );
+    assert_eq!(
+        f.ok("entity.list", json!({"kind":"note"}))["items"],
+        json!([])
+    );
+
+    let note = f.ok(
+        "entity.create",
+        json!({"kind":"note","title":"Linked","context":first,"contexts":[first,second]}),
+    );
+    let links = f.ok("relation.list", json!({"entity_id":note["id"]}));
+    assert_eq!(links["items"].as_array().unwrap().len(), 2);
+    for tag in [a, b] {
+        assert!(
+            links["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["target_id"] == tag["id"])
+        );
+    }
+}
+
+#[test]
 fn workspace_selection_default_and_restart_are_local() {
     assert!(
         !default_path()
@@ -572,8 +640,9 @@ fn contract_catalog_is_complete_and_strict() {
     );
     assert!(r.ok);
     let catalog = r.data.unwrap();
-    assert_eq!(catalog["inputs"].as_object().unwrap().len(), 66);
-    assert_eq!(catalog["outputs"].as_object().unwrap().len(), 66);
+    assert_eq!(catalog["inputs"].as_object().unwrap().len(), 68);
+    assert_eq!(catalog["outputs"].as_object().unwrap().len(), 68);
+    assert!(catalog["outputs"]["document.backlinks"].is_object());
     assert!(catalog["contract_schema"]["$defs"]["Document"].is_object());
     assert_eq!(
         code(execute_json(

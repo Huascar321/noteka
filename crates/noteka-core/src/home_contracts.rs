@@ -98,6 +98,8 @@ pub struct HomeMetadata {
     pub note_type: Option<String>,
     pub favorite: Option<bool>,
     pub note_library: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_created_at: Option<String>,
     pub source_updated_at: Option<String>,
     pub source_updated_days_ago: Option<i64>,
     pub state: Option<String>,

@@ -4,8 +4,8 @@
   import { calendarDays, civilToday, shiftMonth, taskDue } from './project-task-calendar';
   import { taskStateOf } from './task-board';
   import type { Entity } from './contracts.generated';
-  let { tasks, timezone, partial = false, disabled = false, onopen, oncreate }: {
-    tasks: Entity[]; timezone: string; partial?: boolean; disabled?: boolean;
+  let { tasks, timezone, partial = false, disabled = false, createHintId, onopen, oncreate }: {
+    tasks: Entity[]; timezone: string; partial?: boolean; disabled?: boolean; createHintId?: string;
     onopen: (task: Entity) => Promise<void>; oncreate: (date: string) => void;
   } = $props();
   let month = $state(untrack(() => civilToday(timezone).slice(0, 7)));
@@ -29,7 +29,7 @@
   <div class="people-calendar" role="region" aria-label={`Project tasks in ${label}`} tabindex="0"><div class="people-calendar-grid">
     {#each ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as weekday}<div class="people-weekday">{weekday}</div>{/each}
     {#each days as date, index (index)}<div class="people-calendar-day" class:people-calendar-outside={!date}>
-      {#if date}<div class="project-calendar-day-heading"><time datetime={date}>{Number(date.slice(8))}</time><button class="project-calendar-create" aria-label={`New task due ${date}`} title={`New task due ${date}`} {disabled} onclick={() => oncreate(date)}><AppIcon name="plus" size={16} /></button></div>
+      {#if date}<div class="project-calendar-day-heading"><time datetime={date}>{Number(date.slice(8))}</time><button class="project-calendar-create" aria-label={`New task due ${date}`} title={createHintId ? undefined : `New task due ${date}`} aria-describedby={createHintId} {disabled} onclick={() => oncreate(date)}><AppIcon name="plus" size={16} /></button></div>
         {#each dated.filter(item => item.due.kind === 'date' && item.due.value === date) as item (item.task.id)}<button class="people-birthday project-calendar-task" onclick={() => void onopen(item.task)} title={item.task.title}><span>{item.task.title}</span>{#if taskStateOf(item.task) === 'done'}<small>Done</small>{/if}</button>{/each}
       {/if}
     </div>{/each}

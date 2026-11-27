@@ -193,9 +193,9 @@ mod tests {
     #[test]
     fn complete_schemas_pages_and_scoped_cursors() {
         let mut cursors = Vec::new();
-        for (w, r, n) in [(false, false, 34), (true, false, 57), (true, true, 59)] {
+        for (w, r, n) in [(false, false, 35), (true, false, 58), (true, true, 60)] {
             let c = Catalog::new(Policy::new(w, r).unwrap()).unwrap();
-            assert_eq!(c.names.len(), 66);
+            assert_eq!(c.names.len(), 68);
             assert_eq!(c.tools.len(), n);
             for t in &c.tools {
                 for s in [

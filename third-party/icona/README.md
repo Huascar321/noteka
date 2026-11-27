@@ -56,7 +56,9 @@ Se conservan las claves de registros, sin reescribir entidades:
 | pen | Pen Tool Fill |
 | asterisk | Sparkles Fill |
 | file / file-text / notebook | File Fill, con líneas recortadas |
-| task / list-checks | Checklist bold |
+| task | File Fill adaptado a un renglón, animado con Jelly de Checklist |
+| tag | Etiqueta rellena derivada de Tag Outline con un orificio recortado |
+| list-checks | Checklist bold |
 | inbox / archive | Inbox Zero Fill |
 | circle | Loader bold |
 | book | Bookmark Fill, lectura |

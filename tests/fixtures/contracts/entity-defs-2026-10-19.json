@@ -1,4 +1,22 @@
 {
+  "BlockKind": {
+    "enum": [
+      "paragraph",
+      "heading",
+      "bullet_list",
+      "ordered_list",
+      "list_item",
+      "task_list",
+      "task_item",
+      "blockquote",
+      "horizontal_rule",
+      "code_block",
+      "image",
+      "file",
+      "collection_view"
+    ],
+    "type": "string"
+  },
   "Classification": {
     "enum": [
       "area",
@@ -6,6 +24,55 @@
       "topic"
     ],
     "type": "string"
+  },
+  "CreateEntity": {
+    "additionalProperties": false,
+    "properties": {
+      "context": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ContextLink"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "document": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Document"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "kind": {
+        "$ref": "#/$defs/EntityKind"
+      },
+      "payload": {
+        "default": null
+      },
+      "record": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/RecordSeed"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "kind",
+      "title"
+    ],
+    "type": "object"
   },
   "EntityRef": {
     "properties": {
@@ -300,6 +367,52 @@
       "people_updated"
     ],
     "type": "string"
+  },
+  "ListEntities": {
+    "additionalProperties": false,
+    "properties": {
+      "archived": {
+        "default": false,
+        "type": "boolean"
+      },
+      "classification": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "cursor": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "kind": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/EntityKind"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "limit": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "state": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
   },
   "NoteFields": {
     "additionalProperties": false,

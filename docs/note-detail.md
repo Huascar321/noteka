@@ -5,19 +5,23 @@ relaciones y cuerpo. La composición toma como referencia el detalle de Notes
 observado en Notion; los valores principales pertenecen al workspace local.
 
 - **Tag:** abre los tags locales relacionados. La flecha abre un selector para
-  buscar etiquetas por nombre y agregar o quitar vínculos con las operaciones
-  compartidas. En una página ya creada, los vínculos se guardan por separado y
-  dejan intactos los cambios pendientes de título, propiedades y contenido.
-- **URL:** dato del export, sólo lectura cuando está disponible. No representa
-  una sincronización viva ni un nuevo campo editable.
-- **Favorite y Type:** controles locales editables. Las nueve categorías
-  existentes se conservan; seleccionar Meeting o Voice no inicia audio ni ASR.
-- **Relations:** proyectos y personas reales, con acceso a sus páginas originales
-  y selectores locales por nombre. Los vínculos archivados se identifican y
-  desvincular no elimina la página relacionada.
+  buscar etiquetas por nombre y agregar o quitar vínculos. Con el campo vacío,
+  **Empty** también abre el selector. En un borrador, **Save** guarda la nota y
+  sus etiquetas juntas. En una nota creada, los vínculos se guardan al elegirlos
+  y se conserva el borrador de título, propiedades y contenido.
+- **URL:** campo local editable que acepta HTTP y HTTPS. Usa la URL del export
+  si la nota aún no tiene un valor local. Editar o borrar el campo se guarda
+  con la nota y conserva el snapshot importado.
+- **Favorite y Type:** controles locales editables. Type comparte el menú de
+  Status y Priority. Cada opción tiene su icono y **No type** limpia la categoría.
+- **Relations:** **Add project** y **Add person** funcionan desde el borrador.
+  Projects y People muestran chips individuales con una × para desvincular.
+  Se muestran hasta dos por fila y **+N** permite ver y desvincular el resto.
+  **Save** guarda la nota y sus vínculos juntos.
 
-View details conserva procedencia, revisión y propiedades completas de origen. Los valores importados pueden ser anteriores a la edición local; no
-reemplazan los controles principales.
+Una Note nativa o normalizada muestra la revisión en **… → Page info**.
+Las páginas que aún conservan propiedades importadas proyectadas las muestran
+en **View details**.
 
 ## Escribir contenido
 
@@ -26,10 +30,9 @@ barra sobre selección, slash filtrable junto al cursor y controles laterales po
 bloque. Export, External resources y Attachments pasan a la barra superior;
 sus paneles conservan campos, condiciones y operaciones explícitas.
 
-Hacé clic en el cuerpo o presioná Enter desde el título. `/` abre los comandos de
-bloques. Una Note vacía ofrece Página vacía, Checklist y Nota con secciones;
-preparan sólo el borrador. Encabezados, listas, código u otras estructuras
-existentes no se reemplazan con estas opciones.
+Hacé clic en el cuerpo o presioná Enter desde el título para escribir en el
+párrafo inicial. `/` abre los comandos de bloques, incluyendo encabezados,
+listas de tareas y código.
 
 El contenido se guarda explícitamente con Guardar o ⌘S/Ctrl+S. Navegar con cambios
 pendientes conserva Guardar/Descartar/Cancelar. Código, adjuntos, tablas y bases
@@ -43,6 +46,12 @@ ir a View details: exige marcador reconocido, tres coincidencias exactas, nombre
 admitidos únicos y ausencia de contradicciones. El texto ambiguo permanece en el
 cuerpo. Editar recompone todos los bloques originales del prefijo, con sus IDs.
 No se reescriben documentos al abrir ni se corrige contenido de la fuente.
+
+La normalización explícita de Notes identifica los bloques acreditados con el
+export original, conserva un respaldo restaurable y retira esos bloques en un
+lote con revisión esperada. Las URLs válidas del export pasan al campo local
+cuando falta un valor y se conservan el cuerpo restante y sus identificadores,
+los vínculos y las fechas. Las demás colecciones siguen leyendo sus prefijos.
 
 Goals y Milestones mantienen sus propios campos y controles. El detalle de Task,
 la biblioteca Notes y Home conservan sus flujos. No se agregan Content,

@@ -862,7 +862,7 @@ fn revision_overflow_and_unsupported_schema_never_discard_or_wrap() {
 #[test]
 fn all_49_v9_input_output_contracts_remain_byte_identical() {
     let mut c = crate::describe();
-    crate::xlsx_search_tests::legacy_home_query(&mut c);
+    crate::xlsx_search_tests::legacy_catalog_shapes(&mut c);
     for (group, hash) in [
         (
             "inputs",

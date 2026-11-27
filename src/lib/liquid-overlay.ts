@@ -41,7 +41,7 @@ export function liquidExitFinished(node: HTMLElement | null): Promise<void> {
   });
 }
 
-function sourceFrame(node: HTMLElement, getAnchor?: LiquidOptions['anchor']): Keyframe {
+function sourceFrame(node: HTMLElement, getAnchor?: LiquidOptions['anchor'], shrinkOnly = false): Keyframe {
   const rect = node.getBoundingClientRect();
   let anchor: ReturnType<NonNullable<LiquidOptions['anchor']>>;
   try { anchor = getAnchor?.(); } catch { anchor = null; } // Caret owners can be disposed before an ancestor outro.
@@ -49,7 +49,8 @@ function sourceFrame(node: HTMLElement, getAnchor?: LiquidOptions['anchor']): Ke
   const rawWidth = source ? source.width ?? (source.right! - source.left) : 0;
   const width = source && !(anchor instanceof Element) ? Math.max(12, rawWidth) : rawWidth;
   const height = source ? source.height ?? (source.bottom! - source.top) : 0;
-  if (source && width > 0 && height > 0 && source.left + width > 0 && source.top + height > 0 && source.left < innerWidth && source.top < innerHeight && (!(anchor instanceof Element) || anchor.isConnected)) {
+  const fits = !shrinkOnly || (width <= rect.width && height <= rect.height);
+  if (source && fits && width > 0 && height > 0 && source.left + width > 0 && source.top + height > 0 && source.left < innerWidth && source.top < innerHeight && (!(anchor instanceof Element) || anchor.isConnected)) {
     const sx = width / rect.width, sy = height / rect.height;
     const radius = Math.min(anchor instanceof Element ? parseFloat(getComputedStyle(anchor).borderTopLeftRadius) || 12 : 8, height / 2);
     return { transform: `translate(${source.left - rect.left}px, ${source.top - rect.top}px) scale(${sx}, ${sy})`, borderRadius: `${radius / sx}px / ${radius / sy}px` };
@@ -62,7 +63,10 @@ function begin(node: HTMLElement, direction: 'in' | 'out'): Motion | null {
   const inline = inlineSurface(node);
   if (options.get(node)?.enabled === false || reduced() || !node.isConnected || !node.getClientRects().length || (!inline && typeof node.showPopover !== 'function')) return null;
   let previous = motions.get(node);
-  const source = sourceFrame(node, options.get(node)?.anchor);
+  // WebKit can leave the workspace itself focused when the detail opens.
+  // Closing toward that rectangle would expand the detail across the window.
+  const shrinkOnly = direction === 'out' && node.classList.contains('peek-center');
+  const source = sourceFrame(node, options.get(node)?.anchor, shrinkOnly);
   const rect = node.getBoundingClientRect();
   const from = previous ? { transform: getComputedStyle(previous.glass).transform, borderRadius: getComputedStyle(previous.glass).borderRadius } : null;
   const opacities = previous?.content.map(item => getComputedStyle(item.node).opacity);
@@ -199,7 +203,8 @@ export function liquidTransition(node: HTMLElement, _params: unknown, _context: 
     const motion = begin(node, direction);
     if (!motion) return { duration: 0 };
     const duration = direction === 'in' ? openDuration(node) : LIQUID_CLOSE_MS;
-    return { duration, tick(t) {
+    const fadeCenter = direction === 'out' && node.classList.contains('peek-center');
+    return { duration, css: fadeCenter ? t => `opacity:${t}` : undefined, tick(t) {
       if (motions.get(node) !== motion) return;
       if ((direction === 'in' && t === 1) || (direction === 'out' && t === 0)) motion.dispose();
     } };

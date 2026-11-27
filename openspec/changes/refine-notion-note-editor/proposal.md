@@ -25,6 +25,7 @@ contextuales y comandos junto al cursor.
   Note: conservar los controles mientras el puntero siga a su altura.
 - Continuar escribiendo con un clic en el espacio vacío debajo del último bloque:
   insertar un párrafo con foco, o reutilizar el párrafo final si ya está vacío.
+- Retirar los tres accesos de estructura inicial de una Note vacía.
 - Agrupar Export, External resources, Attachments y Archive/Restore en un menú
   de cabecera `…`, con nombre e icono por acción y los mismos formularios/guardias.
 

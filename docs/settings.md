@@ -15,6 +15,9 @@ búsqueda y contenido por secciones con encabezados, grupos y filas. Hoy ofrece:
   pasos de rueda reconocibles; está activado por defecto. Desmarcalo para volver
   al comportamiento nativo. La detección es conservadora, no identifica todos
   los dispositivos, y movimiento reducido mantiene el desplazamiento nativo.
+- **Personal → Preferences → Editor:** Automatically detect code language
+  activa la detección local en bloques configurados como Auto. Empieza
+  desactivada y se guarda por dispositivo.
 - **Workspace → General:** ruta del workspace como lectura y Change workspace.
   La acción **Change workspace** cierra Settings y reutiliza la revisión de todas las pestañas, incluso
   inactivas, con Save and continue/Discard/Cancel y conservación ante fallos.

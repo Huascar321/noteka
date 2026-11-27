@@ -6,9 +6,18 @@ comparten el selector **Switch peek mode** en la cabecera.
 - **Side peek** abre el detalle a la derecha y conserva la vista de origen a la
   izquierda. Su borde izquierdo permite ajustar el ancho, con máximo 65% de la
   ventana; al superar 35% se alterna con el menú izquierdo.
-- **Center peek** muestra un marco centrado con fondo atenuado y foco contenido.
+- **Center peek** muestra un marco centrado con foco contenido. La vista de origen sigue visible con la misma atenuación al mover el puntero fuera del detalle. Al cerrar, el panel y su atenuación se desvanecen juntos.
 - **Full page** usa el área de trabajo completa y conserva el origen en sesión.
 - **New tab** convierte ese detalle en una pestaña independiente.
+
+El botón de cierre usa un chevron hacia la derecha en **Side peek** y una X en
+**Center peek** y **Full page** cuando el detalle pertenece a una vista de origen.
+
+Abrir un vínculo desde las propiedades de una Task o Note muestra **Back**
+debajo de la barra del destino. Back vuelve a la página de origen. Si el
+destino ocupa el mismo panel, se recupera la posición de scroll del origen.
+Si el regreso va a cerrar o reemplazar el destino, se aplica la guardia de
+cambios pendientes.
 
 La misma instancia del editor permanece montada entre modos, incluida la
 promoción a pestaña: buffer, revisión capturada, selección e historial no se

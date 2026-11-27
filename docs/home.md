@@ -34,7 +34,7 @@ Todas excluyen principales archivadas y conservan contexto archivado. Todo orden
 | tasks_pending / All | todo/doing | created_at asc | Grupos por proyecto |
 | tasks_calendar_week / Week | Semana de Due, sin fecha y fecha inválida; todos los estados | fecha, sin fecha al final | Calendario semanal; hasta 100 tareas, sin Load more ni listado sin fecha |
 | tasks_calendar_month / Month | Mes de Due, sin fecha y fecha inválida; todos los estados | fecha, sin fecha al final | Calendario mensual; hasta 100 tareas, sin Load more ni listado sin fecha |
-| tasks_done / Done | done | updated_at desc | Grupos; menú Más vistas |
+| tasks_done / Done | done | updated_at desc | Grupos; pestaña antes de All |
 | notes_all / Notes | Todas | updated_at desc | Lista |
 | notes_inbox / Inbox | notas activas sin relación Project local | created_at asc | Lista |
 | projects_active / Active | doing/ongoing | doing→ongoing, título | Grupos |
@@ -58,7 +58,7 @@ Lectura conservadora por claves conocidas: campos extras permanecen intactos; es
 
 - Proyecto: todas sus tareas únicas activas directamente relacionadas, no sólo las 50 filas visibles. `pending` (todo/doing), `done`, `overdue` (todo/doing y due_date < día), `total`; progreso entero comprobado `floor(100 * done / total)`. Total cero → porcentaje null/**Sin tareas**. Metadatos requeridos incompatibles → resumen no disponible, no cero. No persiste porcentaje ni cambia estado del proyecto. No es una fórmula atribuida a Notion o Goals.
 - Tag: todas sus notas únicas activas, conteo y última por updated_at desc/ID asc. Sin notas → 0/last null. Timestamp no interpretable → resumen no disponible; la bandera heredada inbox y el payload no afectan identidad y fecha de la última nota. No carga documentos.
-- Nota: antigüedad civil firmada desde timestamp y zona/día de consulta en Rust; fecha futura e inválida se distinguen, no se clampa a cero.
+- Nota: Created y Modified muestran fechas de origen cuando existen y fechas locales en los demás casos. Las columnas usan la zona horaria de la consulta y el formato de Scheduled.
 
 ## Operación y navegación
 
@@ -66,7 +66,7 @@ Abrir/crear workspace entra en Home con sidebar y ancho restante, sin entity-lis
 
 Guardar mantiene abierto el original; **Volver a Home** protege guardar/descartar/cancelar también para buffers de colección. Cancelar/fallar/conflicto no monta Home sobre el buffer. Guardar y continuar confirma una creación una sola vez: un fallo posterior en Home ofrece reintentar lectura, no repetir creación. Completar/reclasificar se hace en el editor con revisión esperada, no mediante checkbox decorativo en Home.
 
-Tabs son botones `aria-pressed` con Tab/Enter/Espacio del navegador; grupos usan details/summary plegables. Load more acumula páginas; una actualización correcta vuelve a la primera sin aviso adicional. Actualizar por sección o Home y reactivar la ventana leen originales sin polling ni detector persistente. Las lecturas coordinadas comparten máximo **dos** IPC por workspace; generaciones descartan respuestas antiguas y cancelan encoladas sin liberar anticipadamente el cupo de una operación iniciada. Durante el refresco se conservan los resultados de la misma consulta; si falla, permanecen identificados como anteriores, con reintento y sin usar su cursor. Un cambio de vista, día o workspace retira la identidad anterior. El tablero no permite mover proyectos con datos pendientes o no verificados. Los borradores y el historial del editor se conservan, y una revisión externa con cambios locales produce conflicto.
+Tabs son botones `aria-pressed` con Tab/Enter/Espacio del navegador; grupos usan details/summary plegables. En Home, Load more abre la página maestra con la vista seleccionada. En las páginas maestras, Load more acumula páginas; una actualización correcta vuelve a la primera sin aviso adicional. Actualizar por sección o Home y reactivar la ventana leen originales sin polling ni detector persistente. Las lecturas coordinadas comparten máximo **dos** IPC por workspace; generaciones descartan respuestas antiguas y cancelan encoladas sin liberar anticipadamente el cupo de una operación iniciada. Durante el refresco se conservan los resultados de la misma consulta; si falla, permanecen identificados como anteriores, con reintento y sin usar su cursor. Un cambio de vista, día o workspace retira la identidad anterior. El tablero no permite mover proyectos con datos pendientes o no verificados. Los borradores y el historial del editor se conservan, y una revisión externa con cambios locales produce conflicto.
 
 ## Cobertura y tema
 
@@ -76,7 +76,7 @@ Portada CSS propia azul/verde, casa, navegación y orden **Tasks → Notes → P
 | --- | --- | --- |
 | Portada/nav | Jerarquía, enlaces locales, dos temas | Personalizar portada; Content |
 | Clima | Franja/aviso sin llamadas | Localidad/proveedor, opt-in/caché, siete días |
-| Tasks | Today/Inbox/Week/Month/Scheduled/No Due/All Active Projects/All/Done | Recurring y Active Content (More views) |
+| Tasks | Today/Inbox/Week/Month/Scheduled/No Due/All Active Projects/Done/All | — |
 | Notes | Notes/Inbox | Fav./Clips/Voice/Journal/Meetings/All. Inbox reúne notas activas sin proyecto, incluidas las que tienen etiquetas o personas |
 | Projects | Active/Planned/Board y resumen Noteka | Paridad con campos/fórmulas de referencia no inspeccionados |
 | Tags | Recent/A–Z/Types; Topic conservado | Fav.; tipo Entity requiere decisión/modelo propio |
@@ -113,8 +113,9 @@ vistas y los buffers de la sesión. [Revisión](verification-home-refresh.md).
 Los contadores y fechas de consulta no se muestran al pie de Tasks/Notes/
 Projects/Tags/People; su cobertura queda en Opciones de vista. El aviso técnico
 final de Home se retiró. Load more y New page sin borde ocupan toda la fila;
-la captura con borde conserva su estilo. Cargar más acumula elementos únicos y
-sólo se ofrece si existe otra página. Ver [revisión actual](verification-tasks-page.md).
+la captura con borde conserva su estilo. Load more se ofrece si existe otra
+página. Desde Home abre la página maestra y desde su listado acumula elementos
+únicos. Ver [revisión actual](verification-tasks-page.md).
 
 ## Orientación y detalles al 26/10/2026
 

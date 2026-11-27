@@ -21,6 +21,13 @@ App conserva una instancia WorkspacePane por pestaña. Cada pane contiene buffer
 
 ## Risks / Trade-offs
 
+- **Regreso desde un vínculo:** el destino recuerda el panel y la entidad de
+  origen. Si el origen sigue montado, se vuelve a ese panel. Cuando se
+  reutiliza el panel, se abre la revisión guardada del origen y se recupera
+  su scroll, aplicando la guardia antes de reemplazar el destino.
+  Back reutiliza el material secundario compartido con una base opaca
+  encima de portadas.
+
 - [Buffers ocultos] → cierre agregado recorre raíces e hijos y activa el dueño antes de preguntar.
 - [Atajos duplicados] → sólo el pane enfocado está activo; visibilidad del indicador se separa del foco.
 - [Cambio de layout mueve texto] → medir título/outline con resize; preservar instancia, selección y posición de scroll sin reabrir datos.

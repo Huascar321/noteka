@@ -88,6 +88,20 @@ pub(crate) fn validate_tag_activity(value: &str) -> Result<()> {
 }
 pub(crate) fn validate_note_fields(fields: &NoteFields) -> Result<()> {
     visual(&fields.icon, &fields.icon_color)?;
+    if let Some(value) = fields.url.as_deref().filter(|value| !value.is_empty()) {
+        let web_scheme = value
+            .split_once("://")
+            .is_some_and(|(scheme, _)| {
+                scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+            });
+        if value.len() > 8192
+            || value.chars().any(|c| c.is_control() || c.is_whitespace())
+            || !web_scheme
+            || !url::Url::parse(value).is_ok_and(|parsed| parsed.has_host())
+        {
+            return Err(CoreError::validation("Enter a valid HTTP or HTTPS URL."));
+        }
+    }
     if let Some(source) = &fields.source {
         validate_note_source(source)?;
     }
@@ -196,6 +210,16 @@ pub(crate) fn payload(kind: &EntityKind, value: Value) -> Result<Value> {
             visual(&f.icon, &f.icon_color)?;
             optional_date(&f.due_date)?;
             optional_date(&f.planned_date)?;
+            if f
+                .parent_task_id
+                .as_ref()
+                .is_some_and(|id| uuid::Uuid::parse_str(id).is_err())
+            {
+                return Err(CoreError::validation("Invalid parent task ID."));
+            }
+            if f.board_order.is_some_and(|order| order > 10_000) {
+                return Err(CoreError::validation("Task order exceeds 10,000."));
+            }
             serde_json::to_value(f)?
         }
         EntityKind::Project => {

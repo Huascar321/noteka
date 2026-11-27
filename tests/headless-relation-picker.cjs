@@ -17,6 +17,10 @@ async (page) => {
             window.__relationTest.failAdd = false;
             return { ok: false, error: { code: 'revision_conflict', message: 'Injected revision conflict', details: { current_revision: 999 } } };
           }
+          if (op.operation === 'relation.remove' && window.__relationTest.failRemove) {
+            window.__relationTest.failRemove = false;
+            return { ok: false, error: { code: 'validation', message: 'Injected unlink error', details: null } };
+          }
           if (op.operation === 'relation.list' && window.__relationTest.failRelationList) {
             window.__relationTest.failRelationList = false;
             return { ok: false, error: { code: 'validation', message: 'Injected relation refresh error', details: null } };
@@ -73,6 +77,7 @@ async (page) => {
     await page.waitForFunction(() => document.querySelector('#context-search-results')?.getAttribute('aria-busy') === 'false');
     await page.getByRole('option').filter({ has: page.locator('strong', { hasText: title }) }).first().click();
     const guard = page.getByRole('dialog', { name: 'You have unsaved changes' });
+    await page.waitForFunction(expected => document.querySelector('.unsaved-changes-dialog[open]') || [...document.querySelectorAll('.title-input')].some(el => el.value === expected && el.getClientRects().length), title);
     if (await guard.isVisible().catch(() => false)) await guard.getByRole('button', { name: 'Discard', exact: true }).click();
     await page.locator('.title-input:visible').first().waitFor();
     await page.waitForFunction(expected => [...document.querySelectorAll('.title-input')].some(el => el.value === expected && el.getClientRects().length), title).catch(() => { throw Error('Opening ' + title); });
@@ -90,7 +95,7 @@ async (page) => {
   await open('Tarea relaciones');
   check(await page.getByText('Local destination ID').count() === 0, 'no technical ID form');
   await page.getByRole('button', { name: 'Add person', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: 'Edit people' });
+  const picker = page.getByRole('dialog', { name: 'Edit people' }).and(page.locator('.relation-picker:not([inert])'));
   const search = picker.getByLabel('Search people'); await search.waitFor();
   check(await search.evaluate(el => el === document.activeElement), 'search receives focus');
   await search.fill('angela');
@@ -101,7 +106,7 @@ async (page) => {
   await page.waitForFunction(() => !document.querySelector('.relation-picker-item[aria-pressed="true"]')?.disabled);
   await search.focus();
   check(await page.getByRole('button', { name: 'Ángela Local', exact: true }).count() >= 1, 'selected person linked');
-  await page.keyboard.press('Escape'); check(await picker.count() === 0, 'Escape closes selector');
+  await page.keyboard.press('Escape'); await picker.waitFor({state:'hidden'});
   await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Add person').catch(() => { throw Error('Focus restoration'); });
   check(true, 'focus returns to trigger');
   await page.getByRole('button', { name: 'Remove relation to Ángela Local' }).click();
@@ -160,7 +165,8 @@ async (page) => {
   await page.waitForFunction(() => document.querySelector('.task-detail-project')?.textContent.includes('Proyecto Local'));
   await page.waitForFunction(() => !document.querySelector('.relation-picker-item[aria-pressed="true"]')?.disabled);
   await page.keyboard.press('Escape');
-  check(await page.getByText('Proyecto Local', { exact: true }).count() === 1, 'project property is not duplicated');
+  await page.getByRole('dialog', { name: 'Edit projects' }).waitFor({state:'hidden'});
+  check(await page.getByRole('group', { name: 'Task project' }).getByRole('button', { name: 'Proyecto Local', exact: true }).count() === 1 && await page.locator('.page-relations').getByText('Proyecto Local', { exact: true }).count() === 0, 'project property is not duplicated');
   await title.fill('Tarea descartable');
   await page.getByRole('button', { name: 'Remove relation to Trabajo Local' }).click();
   await page.waitForFunction(() => !document.querySelector('[aria-label="Remove relation to Trabajo Local"]'));
@@ -177,20 +183,20 @@ async (page) => {
   await page.getByRole('button', { name: 'Add person', exact: true }).click();
   await page.getByRole('button', { name: 'Load more people' }).waitFor();
   await page.getByRole('button', { name: 'Load more people' }).click();
-  await page.getByRole('dialog', { name: 'Edit people' }).getByRole('button', { name: /Ángela Local/ }).waitFor();
+  await picker.getByRole('button', { name: /Ángela Local/ }).waitFor();
   check(true, 'unfiltered list offers additional pages');
-  await page.getByLabel('Search people').fill('angela');
-  await page.getByRole('dialog', { name: 'Edit people' }).getByRole('button', { name: /Ángela Local/ }).waitFor();
+  await search.fill('angela');
+  await picker.getByRole('button', { name: /Ángela Local/ }).waitFor();
   check(true, 'search continues past an unmatched page');
   await page.keyboard.press('Escape');
   await page.evaluate(() => { window.__relationTest.mode = 'race'; window.__relationTest.held = null; });
   await page.getByRole('button', { name: 'Add person', exact: true }).click();
   await page.waitForFunction(() => typeof window.__relationTest.held === 'function');
-  await page.getByLabel('Search people').fill('angela');
-  await page.getByRole('dialog', { name: 'Edit people' }).getByRole('button', { name: /Ángela Local/ }).waitFor();
+  await search.fill('angela');
+  await picker.getByRole('button', { name: /Ángela Local/ }).waitFor();
   await page.evaluate(() => window.__relationTest.held());
   await page.waitForTimeout(100);
-  check(await page.getByRole('dialog', { name: 'Edit people' }).getByText('Old result').count() === 0, 'obsolete search result is discarded');
+  check(await picker.getByText('Old result').count() === 0, 'obsolete search result is discarded');
   await page.keyboard.press('Escape');
   await page.evaluate(() => { window.__relationTest.mode = 'error'; });
   await page.getByRole('button', { name: 'Add person', exact: true }).click();
@@ -266,6 +272,100 @@ async (page) => {
   await control('entity_create', { kind: 'note', title: 'Locked relations note', payload: { page_locked: true }, document: { schema_version: 2, blocks: [{ id: 'locked-block', type: 'paragraph', content: [] }] } });
   await open('Locked relations note');
   check(await page.getByRole('button', { name: 'Edit note tags' }).isDisabled() && await page.getByRole('button', { name: 'Add person', exact: true }).isDisabled(), 'locked note cannot change relations');
+
+  let locked = (await control('list', {kind:'note'})).items.find(item => item.title === 'Locked relations note');
+  for (const title of ['Riley Quinn', 'Jordan Avery', 'Taylor Parker', 'Jamie Emerson']) {
+    const linkedPerson = await control('entity_create', {kind:'person', title, payload:{}});
+    const result = await control('relation_add', {source_id:locked.id, target_id:linkedPerson.id, kind:'person', expected_revision:locked.revision});
+    locked = result.entity;
+  }
+  await page.getByRole('button', {name:'Refresh page', exact:true}).click();
+  const people = page.getByRole('group', {name:'People', exact:true});
+  const morePeople = people.getByRole('button', {name:'Show all people (2 more)', exact:true});
+  await morePeople.waitFor();
+  check(await people.locator('.relation-chip').count() === 2, 'locked page renders two person chips and opens the remaining links');
+  await morePeople.click();
+  const linkedPeople = page.getByRole('dialog', {name:'Linked people', exact:true});
+  await linkedPeople.waitFor();
+  check(await linkedPeople.locator('.relation-picker-item').count() === 4, 'browse lists all links on the locked page');
+  check(await linkedPeople.locator('.relation-picker-item[aria-pressed]').count() === 0, 'browse offers navigation without toggling relations');
+  check(await linkedPeople.locator('.relation-picker-unlink:disabled').count() === 4, 'locked notes disable every unlink button');
+  await page.keyboard.press('Escape'); await linkedPeople.waitFor({state:'hidden'});
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Show all people (2 more)');
+  check((await control('get', {id:locked.id})).revision === locked.revision, 'browsing and dismissing preserve the page revision');
+
+  let unlinkTask = await control('entity_create', {kind:'task', title:'Overflow unlink task', payload:{state:'todo'}});
+  const destinations = [];
+  for (const kind of ['person', 'tag']) {
+    for (const suffix of ['Alpha', 'Bravo', 'Charlie']) {
+      const destination = await control('entity_create', {kind, title:`Overflow ${kind} ${suffix}`, payload:kind === 'tag' ? {classification:'topic'} : {}});
+      destinations.push(destination);
+      const result = await control('relation_add', {source_id:unlinkTask.id, target_id:destination.id, kind, expected_revision:unlinkTask.revision});
+      unlinkTask = result.entity;
+    }
+  }
+  await open(unlinkTask.title);
+  await title.fill('Pending unlink draft');
+  const personOverflow = people.getByRole('button', {name:'Show all people (1 more)', exact:true});
+  await personOverflow.click();
+  const personToUnlink = destinations[0];
+  const personUnlink = linkedPeople.getByRole('button', {name:`Unlink ${personToUnlink.title}`, exact:true});
+  await page.evaluate(() => { window.__relationTest.failRemove = true; });
+  await personUnlink.click();
+  await linkedPeople.getByRole('alert').getByText(/Injected unlink error/).waitFor();
+  check(await personUnlink.isVisible() && await personOverflow.isVisible() && await title.inputValue() === 'Pending unlink draft', 'unlink errors stay in the panel and preserve the link and draft');
+  await personUnlink.press('Enter');
+  await personUnlink.waitFor({state:'detached'});
+  await personOverflow.waitFor({state:'detached'});
+  check(await linkedPeople.isVisible() && await linkedPeople.locator('.relation-picker-item').count() === 2, 'unlink updates the list and keeps it open after the overflow counter disappears');
+  await page.waitForFunction(() => document.activeElement?.classList.contains('relation-picker-unlink'));
+  await page.keyboard.press('Escape'); await linkedPeople.waitFor({state:'hidden'});
+  await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Add person');
+  check(true, 'focus advances to another unlink button, then goes to Add person on Escape');
+
+  await page.getByRole('button', {name:'Show all tags (1 more)', exact:true}).click();
+  const linkedTags = page.getByRole('dialog', {name:'Linked tags', exact:true});
+  const tagToUnlink = destinations[3];
+  const tagUnlink = linkedTags.getByRole('button', {name:`Unlink ${tagToUnlink.title}`, exact:true});
+  await tagUnlink.click();
+  await tagUnlink.waitFor({state:'detached'});
+  check(await linkedTags.locator('.relation-picker-item').count() === 2, 'tags also unlink in place');
+  const storedAfterUnlink = await control('get', {id:unlinkTask.id});
+  check(storedAfterUnlink.revision === unlinkTask.revision + 2 && storedAfterUnlink.title === unlinkTask.title && await title.inputValue() === 'Pending unlink draft', 'each unlink persists independently of the unsaved draft');
+  check((await control('get', {id:personToUnlink.id})).id === personToUnlink.id && (await control('get', {id:tagToUnlink.id})).id === tagToUnlink.id, 'unlink preserves the person and tag entities');
+
+  let profile = await control('entity_create', {kind:'person', title:'Mixed relations profile', payload:{}});
+  for (const tag of destinations.filter(item => item.kind === 'tag')) {
+    const result = await control('relation_add', {source_id:profile.id, target_id:tag.id, kind:'tag', expected_revision:profile.revision});
+    profile = result.entity;
+  }
+  const sources = [];
+  for (const [kind, payload] of [['note', {}], ['project', {state:'planned'}], ['task', {state:'todo'}]]) {
+    const source = await control('entity_create', {kind, title:`Incoming ${kind} for profile`, payload});
+    const result = await control('relation_add', {source_id:source.id, target_id:profile.id, kind:'person', expected_revision:source.revision});
+    sources.push(result.entity);
+  }
+  await open(profile.title);
+  await title.fill('Pending profile changes');
+  const related = page.getByRole('group', {name:'Related pages', exact:true});
+  const relatedMore = related.getByRole('button', {name:'Show all related pages (1 more)', exact:true});
+  await relatedMore.waitFor();
+  check(await related.locator('.relation-chip').count() === 2 && await page.getByRole('button', {name:'Show all tags (1 more)', exact:true}).isVisible(), 'Person shows compact previews for Related pages and Tags');
+  await relatedMore.click();
+  const relatedPages = page.getByRole('dialog', {name:'Related pages', exact:true});
+  await relatedPages.waitFor();
+  const titles = (await relatedPages.locator('.relation-picker-item').allTextContents()).map(text => text.trim());
+  check(titles.length === sources.length && sources.every(source => titles.includes(source.title)), 'Related pages lists mixed incoming sources and excludes tags');
+  const sourceTask = sources.find(source => source.kind === 'task');
+  const pageUnlink = relatedPages.getByRole('button', {name:`Unlink ${sourceTask.title}`, exact:true});
+  await pageUnlink.press('Enter');
+  await relatedMore.waitFor({state:'detached'});
+  check(await relatedPages.isVisible() && await relatedPages.locator('.relation-picker-item').count() === 2, 'Related pages supports unlinking below the preview limit');
+  const storedProfile = await control('get', {id:profile.id});
+  const storedSource = await control('get', {id:sourceTask.id});
+  check(storedSource.revision === sourceTask.revision + 1 && storedProfile.revision === profile.revision && await title.inputValue() === 'Pending profile changes', 'incoming unlink changes the source revision and preserves the pending profile draft');
+  await page.keyboard.press('Escape'); await relatedPages.waitFor({state:'hidden'});
+  check(await related.locator('.relation-chip').first().evaluate(el => el === document.activeElement), 'Escape restores focus to a related page after the counter disappears');
   check(errors.length === 0, 'no browser errors: ' + errors.join('; '));
   await control('finish', { ok: true, checks });
 }

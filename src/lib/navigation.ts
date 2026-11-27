@@ -1,7 +1,7 @@
-import type { ContextLink, EntityKind, SearchHit, WorkflowView } from './contracts.generated';
+import type { ContextLink, EntityKind, HomeView, SearchHit, WorkflowView } from './contracts.generated';
 import type { IconName } from './icon-set';
 
-export type Section = EntityKind | 'goals' | 'home' | 'archive' | Exclude<WorkflowView, 'context'> | 'areas' | 'resources' | 'search' | 'collections';
+export type Section = EntityKind | 'goals' | 'home' | 'archive' | Exclude<WorkflowView, 'context' | 'my_day'> | 'areas' | 'resources' | 'search' | 'collections';
 export type SectionInfo = { id: Section; label: string; icon: IconName; description: string; aliases: string };
 
 // Route metadata also describes screens that are intentionally absent from the sidebar.
@@ -16,7 +16,6 @@ export const SECTIONS: SectionInfo[] = [
   { id: 'collections', label: 'Collections', icon: 'collections', description: "Collections and saved views", aliases: 'collection colecciones base datos tablas' },
   { id: 'search', label: 'Advanced search', icon: 'search', description: "Search notes, attachments or both", aliases: 'search buscar búsqueda busqueda adjuntos attachments' },
   { id: 'inbox', label: 'Inbox', icon: 'inbox', description: "Incoming notes and tasks", aliases: 'bandeja entrada' },
-  { id: 'my_day', label: 'My Day', icon: 'sun', description: "Tasks planned for today", aliases: 'mi día dia hoy planificación' },
   { id: 'pending', label: 'Pending', icon: 'circle', description: "All incomplete tasks", aliases: 'pendientes' },
   { id: 'overdue', label: 'Overdue', icon: 'alert', description: "Tasks due before today", aliases: 'vencidas atrasadas' },
   { id: 'active_projects', label: 'Active Projects', icon: 'project', description: "Planned or active projects", aliases: 'proyectos activos' },
@@ -39,9 +38,17 @@ export function sectionInfo(id: Section): SectionInfo {
   return SECTIONS.find(section => section.id === id)!;
 }
 
+export type RelationOrigin = {
+  paneId: string;
+  visit: number;
+  entityId?: string;
+  title: string;
+  scrollTop: number;
+};
+
 export type NavigationTarget =
   | { type: 'section'; section: Section }
-  | { type: 'entity'; id: string; kind: EntityKind; title: string; hit?: SearchHit }
+  | { type: 'entity'; id: string; kind: EntityKind; title: string; hit?: SearchHit; relationOrigin?: RelationOrigin }
   | { type: 'draft'; kind: EntityKind; context?: ContextLink; seed?: Record<string, unknown> };
 
 export type PaneState = {
@@ -57,8 +64,10 @@ export type PaneState = {
 };
 
 export type WorkspacePaneApi = {
-  navigate: (section: Section) => Promise<boolean>;
+  navigate: (section: Section, initialView?: HomeView) => Promise<boolean>;
+  refreshTodayTasks: () => void;
   openTarget: (target: NavigationTarget) => Promise<boolean>;
+  matchesRelationOrigin: (origin: RelationOrigin) => boolean;
   prepareToLeave: () => Promise<boolean>;
 };
 

@@ -122,20 +122,28 @@ async (page) => {
   if (await page.locator('.task-board-card').count() !== 3) throw new Error('Board no muestra las tres tareas');
   checks.push('Board abre con columnas To Do/Doing/Done y las tareas relacionadas');
 
-  await page.locator(`.task-board-card[data-entity-id="${todo.id}"] select`).selectOption('doing');
-  const movedBySelect = await waitFor(() => control('get', { id: todo.id }), task => task.payload.state === 'doing', 'estado doing por selector');
-  if (!movedBySelect) throw new Error('El selector no actualizó la tarea');
+  if (await tasks.locator('.project-move-trigger').count()) throw new Error('Las tarjetas de Task no deben mostrar el botón de seis puntos');
+  const todoCard = tasks.getByRole('button', { name: `Open ${todo.title}`, exact: true });
+  await todoCard.press('Shift+F10');
+  const taskMove = page.getByRole('dialog',{name:'Move ' + todo.title,exact:true});
+  await taskMove.getByLabel('Destination status').selectOption('doing');
+  await taskMove.getByRole('button',{name:'Move',exact:true}).click();
+  await taskMove.waitFor({state:'detached'});
+  const movedByDialog = await waitFor(() => control('get', { id: todo.id }), task => task.payload.state === 'doing', 'estado doing por Move');
+  if (!movedByDialog) throw new Error('Move no actualizó la tarea');
   await page.waitForFunction(() => document.querySelector('.task-board')?.getAttribute('aria-busy') === 'false');
-  checks.push('El selector de estado mueve una tarjeta y persiste doing');
+  checks.push('Move se abre con teclado y persiste el estado Doing');
 
   await page.locator('.task-board').scrollIntoViewIfNeeded();
   const card = page.locator(`.task-board-card[data-entity-id="${doing.id}"]`);
+  await card.scrollIntoViewIfNeeded();
   const cardBox = await card.boundingBox();
   const targetColumn = await page.locator('.task-board-column[data-task-state="todo"]').boundingBox();
   if (!cardBox || !targetColumn) throw new Error('No se pudieron medir las tarjetas');
-  await page.mouse.move(cardBox.x + 18, cardBox.y + 14);
+  await page.mouse.move(cardBox.x + cardBox.width - 8, cardBox.y + 8);
   await page.mouse.down();
   await page.mouse.move(targetColumn.x + targetColumn.width / 2, targetColumn.y + 48, { steps: 8 });
+  await tasks.locator('.project-column-destination[data-task-state="todo"]').waitFor();
   await page.mouse.up();
   await waitFor(() => control('get', { id: doing.id }), task => task.payload.state === 'todo', 'estado todo por arrastre');
   checks.push('El arrastre entre columnas persiste el estado de destino');
@@ -153,7 +161,7 @@ async (page) => {
   await tasks.getByRole('button', { name: 'Board', exact: true }).click();
   await page.locator('.task-board-column[data-task-state="todo"] .task-board-new').click();
   await page.waitForSelector('.title-input');
-  const selectedStatus = await page.locator('[aria-label="Task status"]').inputValue();
+  const selectedStatus = await page.getByRole('button', {name: /^Task status:/}).getAttribute('data-state');
   if (selectedStatus !== 'todo') throw new Error('New task no preselecciona To Do');
   if (!(await page.locator('.page').textContent()).includes(`Linked to project: ${project.id}`)) throw new Error('New task no conserva el contexto del Project');
   checks.push('New task por columna prepara la captura con estado y Project correctos');

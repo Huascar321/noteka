@@ -8,8 +8,8 @@
   import HomeReadStatus from './HomeReadStatus.svelte';
   import type { HomeView, Classification } from './contracts.generated';
   import { slidingTabs } from './sliding-tabs';
-  let { readState, onview, onnext, onretry, onopen, oncreate, onnavigate, pageMode = false, standalone = false, onsection = async () => {} }: {
-    pageMode?: boolean; standalone?: boolean; onsection?: (kind: 'task' | 'note' | 'project') => Promise<void>;
+  let { readState, onview, onnext, onretry, onopen, oncreate, onnavigate, standalone = false, onsection = async () => {} }: {
+    standalone?: boolean; onsection?: (kind: 'task' | 'note' | 'project') => Promise<void>;
     readState?: HomeReadState; onview: (view?: HomeView) => Promise<void>; onnext: () => Promise<void>;
     onretry: () => Promise<void>; onopen: (id: string) => Promise<void>;
     oncreate: (seed?: Record<string, unknown>) => Promise<void>; onnavigate: () => Promise<void>;
@@ -26,7 +26,7 @@
   function create(classification: Classification = 'resource') { return oncreate({ classification, ...(readState?.view === 'tags_favorites' ? { favorite: true } : {}) }); }
 </script>
 
-<section class="home-section home-tasks home-tags" class:notes-page-tags={pageMode && !standalone} class:tasks-page-section={standalone} data-home-section="tag" aria-label="Tags" aria-busy={readState?.busy ?? true}>
+<section class="home-section home-tasks home-tags" class:tasks-page-section={standalone} data-home-section="tag" aria-label="Tags" aria-busy={readState?.busy ?? true}>
   {#if standalone}
     <header class="tasks-page-heading"><span class="tasks-page-emblem" aria-hidden="true"><SectionIcon section="tag" size={68} /></span><h1>Tags</h1></header>
     <nav class="tasks-page-nav" aria-label="Tags quick navigation"><QuickNavMenu>{#each views as view}<button onclick={() => void selectView(view.id)}>{view.label}</button>{/each}<button onclick={() => void selectTable()}>Table</button></QuickNavMenu><span aria-hidden="true">|</span><button onclick={() => void onsection('task')}>Tasks</button><span aria-hidden="true">|</span><button onclick={() => void onsection('note')}>Notes</button><span aria-hidden="true">|</span><button onclick={() => void onsection('project')}>Projects</button></nav>
@@ -46,11 +46,11 @@
     {#if standalone && tableMode}<HomeTagTable items={page.items} {onopen} />
     {:else if readState?.view === 'tags_types'}<div class="tag-groups">{#each page.groups as group (group.key)}<details open class="tag-group" data-classification={group.classification}>
       <summary><span class="tag-type-pill" data-classification={group.classification}><span class="tag-type-dot" aria-hidden="true"></span>{homeGroupLabel(group, readState?.view)}</span><span class="tag-group-count" title="Tags on this page">{group.entity_ids.length}</span></summary>
-      {#each group.entity_ids as id (id)}{@const row = page.items.find(r => r.entity.id === id)}{#if row}<HomeTagRow item={row} {onopen} showCount={!pageMode} />{/if}{/each}
+      {#each group.entity_ids as id (id)}{@const row = page.items.find(r => r.entity.id === id)}{#if row}<HomeTagRow item={row} {onopen} showCount={!standalone} />{/if}{/each}
       {#if group.classification && group.entity_ids.length}<button class="home-new task-add-row tag-add-row" aria-label={`New page in ${homeGroupLabel(group, readState?.view)}`} onclick={() => void create(group.classification!)}><AppIcon name="plus" size={16} />New page</button>{/if}
     </details>{/each}</div>
-    {:else}<div class="tag-rows">{#each page.items as row (row.entity.id)}<HomeTagRow item={row} {onopen} showType showCount={!pageMode} />{/each}{#if !page.items.length}<p class="home-empty">No Tags in this view.</p>{/if}</div>{/if}
-    {#if pageMode}<button class="home-new task-add-row" onclick={() => void create()}><AppIcon name="plus" size={16} />New page</button>{:else}<footer class="task-coverage-footer tag-coverage-footer"><button class="tag-footer-new" onclick={() => void create()}><AppIcon name="plus" size={16} />New page</button></footer>{/if}
+    {:else}<div class="tag-rows">{#each page.items as row (row.entity.id)}<HomeTagRow item={row} {onopen} showType showCount={!standalone} />{/each}{#if !page.items.length}<p class="home-empty">No Tags in this view.</p>{/if}</div>{/if}
+    {#if standalone}<button class="home-new task-add-row" onclick={() => void create()}><AppIcon name="plus" size={16} />New page</button>{:else}<footer class="task-coverage-footer tag-coverage-footer"><button class="tag-footer-new" onclick={() => void create()}><AppIcon name="plus" size={16} />New page</button></footer>{/if}
     {#if page.next_cursor}<footer class="section-row-footer"><button class="section-row-action" disabled={readState?.busy || readState?.stale} onclick={() => void onnext()}><AppIcon name="arrow-down" size={15} />Load more</button></footer>{/if}
   {/if}
 </section>

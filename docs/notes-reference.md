@@ -1,7 +1,7 @@
 # Notes y metadata de origen
 
 Notes usa encabezado grande, New Note, ocho vistas con iconos, filas compactas
-y Load more. Contextos locales aparecen antes del tipo y la antigüedad. Los
+y Load more. Contextos locales aparecen antes del tipo y las columnas Created y Modified. Los
 iconos de clave usan el [catálogo local vigente](icons.md); imágenes personalizadas conservan adjuntos locales.
 
 ## Vistas y edición
@@ -39,9 +39,10 @@ enums cerrados anteriores deben actualizarse antes de editar los tipos nuevos.
 Source conserva provider, collection, record_id y fechas originales opcionales,
 además del archivo en origen. Sus cadenas/fechas se validan en Rust.
 
-Las fechas locales no se falsifican: un update registra revisión/modificación
-normales. El badge importado muestra días civiles de la fuente, cuyo timestamp
-se explica al pasar el puntero; no afirma una sincronización viva con Notion.
+Created y Modified muestran la fecha de origen cuando existe, con fallback
+independiente a la fecha local y formato en la zona horaria de la consulta. Al
+pasar el puntero se puede ver la procedencia y el timestamp. Una edición local
+registra su revisión y modificación local.
 El origen se presenta en lectura. Un cliente anterior que valida payloads con
 campos cerrados necesita actualizarse para editarlos; el backup permite recuperar
 el estado anterior. No se migra SQLite ni el documento.
@@ -75,8 +76,8 @@ elegir ese alcance explícitamente.
 
 Ver [revisión acotada](verification-notes-reference.md) y [ADR0037](decisions/0037-note-library-and-source-metadata.md).
 
-La entrada del menú usa ahora la [página Notes](notes-page.md), con encabezado
-propio y Tags integrado. Las reglas de biblioteca, categorías y procedencia de
+La entrada del menú abre la [página Notes](notes-page.md). El listado general de
+Tags tiene su propia página. Las reglas de biblioteca, categorías y procedencia de
 esta guía se comparten con Home; no se duplican filtros en la interfaz.
 
 ## Corrección de procedencia durante Tags — 23/10/2026

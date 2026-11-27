@@ -5,7 +5,7 @@
   import PrimaryColorPicker from './PrimaryColorPicker.svelte';
   import type { ThemePreference } from './theme';
 
-  let { anchor = null, workspace, theme, themeError, smoothWheel, smoothWheelError, onsmoothwheelchange, primaryColor, primaryColorError, onprimarycolorchange, blocked, onthemechange, onworkspacechange, onclose }: {
+  let { anchor = null, workspace, theme, themeError, smoothWheel, smoothWheelError, onsmoothwheelchange, detectCodeLanguage, codeLanguageError, ondetectcodelanguagechange, primaryColor, primaryColorError, onprimarycolorchange, blocked, onthemechange, onworkspacechange, onclose }: {
     anchor?: HTMLElement | null;
     workspace: string;
     theme: ThemePreference;
@@ -13,6 +13,9 @@
     smoothWheel: boolean;
     smoothWheelError: string;
     onsmoothwheelchange: (enabled: boolean) => void;
+    detectCodeLanguage: boolean;
+    codeLanguageError: string;
+    ondetectcodelanguagechange: (enabled: boolean) => void;
     primaryColor: string;
     primaryColorError: string;
     onprimarycolorchange: (color: string) => void;
@@ -23,13 +26,14 @@
   } = $props();
 
   const sections = [
-    { id: 'preferences', label: "Preferences", group: 'Personal', icon: 'sliders', title: "Preferences", description: "Choose how Noteka looks." },
+    { id: 'preferences', label: "Preferences", group: 'Personal', icon: 'sliders', title: "Preferences", description: "Choose how Noteka looks and behaves." },
     { id: 'workspace', label: 'General', group: 'Workspace', icon: 'settings', title: 'Workspace', description: "Manage your workspace." },
   ] as const;
   const items = [
     { id: 'theme', section: 'preferences', terms: 'preferences appearance theme system light dark' },
     { id: 'primary-color', section: 'preferences', terms: 'preferences appearance primary accent color colour custom hue saturation lightness blue violet pink orange green teal' },
     { id: 'smooth-wheel', section: 'preferences', terms: 'preferences interaction mouse wheel smooth scrolling scroll movement' },
+    { id: 'code-language', section: 'preferences', terms: 'preferences editor code automatic detect detection language syntax highlighting sql' },
     { id: 'path', section: 'workspace', terms: "workspace general location path" },
     { id: 'change-workspace', section: 'workspace', terms: "workspace general change open another" },
   ] as const;
@@ -113,6 +117,16 @@
               <div><label for="settings-smooth-wheel">Smooth mouse scrolling</label><p id="settings-smooth-wheel-description">Soften mouse wheel steps. Turn off to use system scrolling.</p></div>
               <input id="settings-smooth-wheel" type="checkbox" checked={smoothWheel} aria-describedby={smoothWheelError ? 'settings-smooth-wheel-description settings-smooth-wheel-error' : 'settings-smooth-wheel-description'} onchange={event => onsmoothwheelchange(event.currentTarget.checked)} />
               {#if smoothWheelError}<p id="settings-smooth-wheel-error" class="settings-error" role="status">{smoothWheelError}</p>{/if}
+            </div>
+          </section>
+        {/if}
+        {#if visible('code-language')}
+          <section class="settings-group" aria-labelledby="settings-editor-title">
+            <h3 id="settings-editor-title">Editor</h3>
+            <div class="settings-row settings-scroll-row">
+              <div><label for="settings-code-language">Automatically detect code language</label><p id="settings-code-language-description">Detect the language on this device for code blocks set to Auto.</p></div>
+              <input id="settings-code-language" type="checkbox" checked={detectCodeLanguage} aria-describedby={codeLanguageError ? 'settings-code-language-description settings-code-language-error' : 'settings-code-language-description'} onchange={event => ondetectcodelanguagechange(event.currentTarget.checked)} />
+              {#if codeLanguageError}<p id="settings-code-language-error" class="settings-error" role="status">{codeLanguageError}</p>{/if}
             </div>
           </section>
         {/if}

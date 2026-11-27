@@ -19,6 +19,10 @@ foco inicial y las operaciones se conservan.
 - **WHEN** se edita y se abren menús en temas claro/oscuro o un viewport de 420 px
 - **THEN** texto, selección y foco son legibles, los menús se ajustan al espacio visible y las acciones esenciales siguen accesibles por teclado
 
+#### Scenario: Note vacía sin accesos de estructura
+- **WHEN** se abre una Note vacía
+- **THEN** la página SHALL mostrar el editor listo para escribir y MUST NOT ofrecer los botones Empty page, Checklist ni Note with sections. El menú de bloques SHALL seguir disponible con `/`
+
 #### Scenario: Diálogo de cambios pendientes
 - **WHEN** se intenta salir con un borrador pendiente
 - **THEN** Cancel inicia la fila y recibe foco, Discard queda en medio y Save and continue al final/derecha; Tab sigue ese orden y las tres acciones conservan su efecto previo

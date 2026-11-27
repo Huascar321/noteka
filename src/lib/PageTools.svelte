@@ -3,7 +3,7 @@
   import { onMount, tick, type Snippet } from 'svelte';
   import AppIcon from './AppIcon.svelte';
   let { groups, active = $bindable(null), content, placement = 'footer', actions = [] }: {
-    groups: { id: string; label: string; icon: string; available: boolean; reason?: string }[];
+    groups: { id: string; label: string; icon: string; available: boolean; reason?: string; width?: number }[];
     active?: string | null;
     content: Snippet<[string]>;
     placement?: 'footer' | 'header';
@@ -19,7 +19,8 @@
   let panelPosition = $state({ left: 12, top: 100, maxHeight: 400 });
   function positionPanel() {
     if (placement !== 'header' || !active || !root?.getClientRects().length) return;
-    const rect = root.getBoundingClientRect(), width = Math.min(620, innerWidth - 24);
+    const width = Math.min(groups.find(group => group.id === active)?.width ?? 620, innerWidth - 24);
+    const rect = root.getBoundingClientRect();
     const top = Math.max(12, Math.min(rect.bottom + 8, innerHeight - 180));
     panelPosition = { left: Math.max(12, Math.min(rect.right - width, innerWidth - width - 12)), top, maxHeight: innerHeight - top - 12 };
   }
@@ -102,7 +103,7 @@
   </div>
   {/if}
   {#each groups as group (group.id)}
-    <section class="page-tool-panel" use:liquidSurface={{ anchor: () => placement === 'header' ? menuTrigger : buttons[group.id], visible: active === group.id && group.available }} class:glass-menu={placement === 'header'} id={`${id}-${group.id}-panel`} aria-labelledby={`${id}-${group.id}-heading`} hidden={active !== group.id || !group.available} style:left={placement === 'header' ? `${panelPosition.left}px` : undefined} style:top={placement === 'header' ? `${panelPosition.top}px` : undefined} style:max-height={placement === 'header' ? `${panelPosition.maxHeight}px` : undefined}>
+    <section class="page-tool-panel" use:liquidSurface={{ anchor: () => placement === 'header' ? menuTrigger : buttons[group.id], visible: active === group.id && group.available }} class:glass-menu={placement === 'header'} id={`${id}-${group.id}-panel`} aria-labelledby={`${id}-${group.id}-heading`} hidden={active !== group.id || !group.available} style:left={placement === 'header' ? `${panelPosition.left}px` : undefined} style:top={placement === 'header' ? `${panelPosition.top}px` : undefined} style:max-height={placement === 'header' ? `${panelPosition.maxHeight}px` : undefined} style:width={placement === 'header' && group.width ? `min(${group.width}px, calc(100vw - 24px))` : undefined}>
       <header><h3 id={`${id}-${group.id}-heading`}>{group.label}</h3><button type="button" class="icon-button" aria-label={`Close ${group.label}`} onclick={close}><AppIcon name="close" size={16} /></button></header>
       {@render content(group.id)}
     </section>

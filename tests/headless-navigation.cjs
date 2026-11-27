@@ -93,7 +93,7 @@ async (page) => {
   await page.getByRole('button',{name:'Collections',exact:true}).click();await active().locator('.database-panel').waitFor();check(true,'Collections shortcut opens working panel');
   await nav('Tasks').click();await page.screenshot({path:info.root+`/navigation-${theme}-section.png`});check(await active().locator('.workspace-pane').evaluate(el=>el.classList.contains('overview-pane')),'section list occupies main content area');
   await choose('archive','Archive');check(await active().locator('.entity-list').getAttribute('aria-label')==='Archive','hidden Archive route accessible by command search');
-  await choose('my day','My Day');check(await active().locator('.entity-list').getAttribute('aria-label')==='My Day','hidden My Day route remains accessible');
+  const formerDay=await search('my day');check(await formerDay.getByRole('option').filter({hasText:'My Day'}).count()===0,'My Day is absent from command search');await page.keyboard.press('Escape');await formerDay.waitFor({state:'detached'});
   await page.getByRole('button',{name:'Search',exact:true}).click();await page.locator('.context-search-footer button').click();await active().getByLabel("Search scope",{exact:true}).waitFor();check(true,'Advanced search retains attachments and combined search');
   await nav('Home').click();await active().locator('.home').waitFor();await page.waitForFunction(()=>document.querySelectorAll('.home-coverage').length===5);
   await active().locator('.home').evaluate(el=>{el.scrollTop=500;});const scroll=await active().locator('.home').evaluate(el=>el.scrollTop);

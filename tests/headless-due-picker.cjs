@@ -16,11 +16,12 @@ async page => {
   const material=picker.locator('.date-picker-material');
   const motionId=()=>material.evaluate(el=>el.getAnimations().find(a=>a.playState==='running')?.id||'');
   const rect=()=>picker.evaluate(el=>el.getBoundingClientRect().toJSON());
-  stage='native trigger and material';await page.waitForFunction(()=>{const el=document.querySelector('.task-due-trigger');return el&&!el.matches(':disabled');});check(await due.evaluate(el=>el.tagName==='BUTTON'),'Due property uses a button trigger');check(await props.locator('.task-due-property input').count()===0,'Due property has no native date input');check(await due.evaluate(el=>getComputedStyle(el).cursor)==='pointer','Due date shows a pointer cursor');
+  stage='trigger and material';await page.waitForFunction(()=>{const el=document.querySelector('.task-page-properties .date-field-trigger[aria-label="Due date"]');return el&&!el.matches(':disabled');});check(await due.evaluate(el=>el.tagName==='BUTTON'),'Due property uses a button trigger');check(await props.locator('input[type="date"]').count()===0,'Due property has no native date input');check(await due.evaluate(el=>getComputedStyle(el).cursor)==='pointer','Due date shows a pointer cursor');
   await open();const glass=await picker.evaluate(el=>{const cs=getComputedStyle(el.querySelector('.date-picker-material'));return{blur:cs.backdropFilter,radius:cs.borderRadius,bg:cs.backgroundColor};});
   check(/blur/.test(glass.blur),`Calendar uses the glass blur (${glass.blur})`);check(glass.radius==='14px',`Calendar keeps the shared menu radius (${glass.radius})`);
   const base=await rect();check(base.width<=292&&base.left>=0&&base.right<=1440&&base.top>=0&&base.bottom<=900,`Calendar stays inside the viewport (${JSON.stringify(base)})`);
   check(await picker.locator('.date-picker-day[data-selected="true"]').getAttribute('data-date')===today,'Selected day follows the Due date');
+  check(await picker.locator('.date-picker-day[data-selected="true"]').evaluate(el=>getComputedStyle(el).color)==='rgb(255, 255, 255)','Selected day uses white text');
   check(await material.evaluate(el=>el.getAnimations().length===0),`Settled glass releases its animation effects (${await material.evaluate(el=>JSON.stringify(el.getAnimations().map(a=>({id:a.id,state:a.playState,time:a.currentTime,target:a.effect.target?.className,pseudo:a.effect.pseudoElement}))))})`);
   check(await picker.evaluate(el=>getComputedStyle(el).backdropFilter)==='none','Only the material layer filters the backdrop');
   stage='close motion';await page.keyboard.press('Escape');await page.waitForTimeout(40);
@@ -62,6 +63,7 @@ async page => {
   stage='keyboard';await due.focus();await due.press('Alt+ArrowDown');await picker.waitFor();await page.waitForTimeout(200);
   check(await active()==='November 12, 2026',`Alt+ArrowDown focuses the selected day (${await active()})`);
   await page.keyboard.press('ArrowRight');check(await active()==='November 13, 2026',`ArrowRight moves one day (${await active()})`);
+  check(await picker.locator('.date-picker-day:focus-visible').evaluate(el=>getComputedStyle(el).color)==='rgb(255, 255, 255)','Keyboard focus uses white text');
   await page.keyboard.press('ArrowDown');check(await active()==='November 20, 2026',`ArrowDown moves one week (${await active()})`);
   await page.keyboard.press('PageUp');check(await active()==='October 20, 2026',`PageUp moves one month (${await active()})`);
   await page.keyboard.press('PageDown');await page.keyboard.press('Enter');await page.waitForTimeout(320);check(await due.getAttribute('data-date')==='2026-11-20',`Enter picks the focused day (${await due.getAttribute('data-date')})`);check(await active()==='Due date','Enter returns focus to the field');check(await due.getAttribute('aria-expanded')==='false','Due trigger reports the closed calendar');

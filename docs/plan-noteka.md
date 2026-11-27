@@ -52,6 +52,26 @@
 
 # Noteka: plan de producto, arquitectura y desarrollo
 
+**Cierre de detalles 26/11/2026.** Side peek usa un chevron hacia la derecha y Center peek una X. Full page también usa una X cuando conserva una vista de origen.
+
+Center peek mantiene la atenuación de la vista de origen al mover el puntero entre el detalle y el fondo. La atenuación y el panel se desvanecen juntos al cerrar.
+
+Los destinos abiertos desde una propiedad vinculada de Task o Note muestran Back debajo de la barra. El regreso recupera el origen con la guardia de cambios pendientes.
+
+**Foco 25/11/2026.** El escritorio usa una marca inferior en los controles al navegar con teclado. Los bloques conservan su aspecto al seleccionarse o abrir su menú.
+
+**Grupos de tareas 25/11/2026.** En Tasks y Home, la flecha izquierda pliega
+las tareas y el nombre del proyecto abre su detalle.
+
+**Propiedades de detalle 25/11/2026.** Los grupos de Relations y las propiedades
+multivalor tienen hasta dos valores visibles y +N con una lista flotante buscable.
+El editor vacío de Task muestra Task with Sub-Tasks y el de Note sus propias opciones de estructura.
+Ver [design system](design-system.md#componentes-e-interacción).
+
+**Detalle de Task 25/11/2026.** Status adopta el material flotante de Project
+y Due con una opción marcada. Cambiar el valor sigue editando el borrador hasta
+Save. Ver [design system](design-system.md#componentes-e-interacción).
+
 **Claridad temprana 10/11/2026:** `accelerate-popup-content-reveal` responde al
 pedido posterior de reducir el tiempo borroso: menús/pickers pasan de 400 a
 160 ms de entrada y el contenido alcanza opacidad completa en 100 ms sin espera
@@ -389,6 +409,12 @@ Enter, `/` y estructuras de Note vacía; Task/Goal/Milestone conservan sus flujo
 Sin cambios Rust/contratos/SQLite ni nuevas dependencias. [Guía](note-detail.md)
 y [revisión acotada](verification-note-detail.md).
 
+El selector actual de Type usa el menú compartido de propiedades. Cada opción
+muestra un icono del catálogo de Noteka junto a su nombre.
+La Note vacía abre con el párrafo de escritura y los comandos de bloques en `/`.
+Las Notes normalizadas muestran la información de revisión en Page info.
+Relations admite proyectos múltiples y personas desde el borrador.
+
 **Contenido Task al 24/10/2026:** documento enriquecido opcional en la misma Task,
 con CRUD/CAS compartido, sin migración ni nuevas operaciones. Detalle con
 Status/Project/Due, campos secundarios en View details y cuerpo visible con `/`,
@@ -535,6 +561,10 @@ no se ejecutan suites ni una nueva aceptación nativa.
 
 **Fidelidad de Notes al 23/10/2026:** encabezado, New Note, ocho vistas,
 filas compactas, iconos originales, relaciones, tipo y antigüedad de fuente.
+Desde el 26/11, la antigüedad de la lista se reemplaza por Created y Modified,
+con fechas de origen y fallback independiente a las locales. La navegación y
+las cabeceras de las secciones principales usan iconos rellenos.
+Las personas vinculadas se consultan en Relations dentro de la nota.
 Clasificación/favoritos/procedencia opcionales validados en Rust, sin migración.
 Se recuperaron las 195 filas Notes y se separaron de las otras páginas importadas;
 All conserva las 1.172 notas activas. 16 vínculos explícitos y nueve asignaciones de
@@ -766,11 +796,28 @@ PARA organiza por propósito: proyectos con resultado, áreas de responsabilidad
 - **People:** personas relacionadas con notas, proyectos y registros; datos adicionales serán propiedades del sistema.
 - **Archive:** estado reversible de cualquier entidad compatible, conservando identidad, contenido y relaciones. Archivar no elimina físicamente el original.
 - **Inbox:** captura sin exigir una clasificación previa. Inbox se deriva de la ausencia de relación Project local; vincular a un proyecto saca la nota/tarea y quitar el vínculo la devuelve. Filtro explícito, sin marca manual ([ADR0059](decisions/0059-derived-inbox.md)).
-- **My Day y vistas de trabajo:** tareas seleccionadas para el día, pendientes, vencidas, proyectos activos y notas por contexto. No depender de prompts para calcular estados.
+- **Today y vistas de trabajo:** pendientes en proyectos Doing/Ongoing ordenados por Planned y Priority dentro de cada proyecto, vencidas, proyectos activos y notas por contexto. Rust calcula los estados y el orden.
+- **Subtareas:** tareas locales vinculadas a una tarea padre, con vistas List, Board y Calendar. Las tarjetas de Task comparten el arrastre de Projects y ofrecen Delete con clic secundario para archivar la tarea. El menú de seis puntos del editor permite borrar el bloque de subtareas.
 
 Crear contenido desde una vista de proyecto debe establecer la relación correspondiente. Las vistas deben consultar entidades compartidas; mostrar una nota en dos lugares no crea dos copias.
 
+Load more en una sección de Home abre su página maestra con la vista activa.
+Las páginas maestras usan su propia paginación.
+Cada página maestra muestra su propio listado y sus referencias a otros
+registros. Home resume las secciones y Goals incluye el listado de Milestones.
+
 ### 4.2 Editor de bloques
+
+URL se puede editar como propiedad local de Notes. Los bloques Code de Notes y
+Tasks comparten selector de lenguaje y resaltado. Preferences permite activar
+la detección local en bloques configurados como Auto.
+
+El título y el contenido del editor compartido muestran el cursor de texto al escribir, sin una marca de foco en el borde inferior.
+En Notes y Tasks, el arrastre desde los seis puntos muestra una línea de inserción y mueve el bloque al soltarlo dentro del panel.
+Las menciones con `@` enlazan Notes y Tasks. El detalle de una página mencionada muestra un contador de orígenes y permite abrirlos desde Backlinks.
+El borrador de Task permite elegir su proyecto y el de Note sus etiquetas antes
+de guardar. Type de Note comparte el menú de propiedades de Task. El selector
+de iconos también admite PNG y SVG locales.
 
 El editor crecerá por entregas. Comenzará con texto; después incorporará párrafos enriquecidos, encabezados, listas, checklists, citas, divisores, código, enlaces, imágenes y archivos. Posteriormente: toggles, callouts, tablas simples, columnas y bloques personalizados cuando se especifique su comportamiento.
 
@@ -1083,6 +1130,7 @@ Los nombres futuros son orientativos. No crear todos los cambios ni specs defini
 | 6c | [`add-local-mcp`](../openspec/changes/archive/2026-10-15-add-local-mcp/proposal.md) verificado 22/22, sincronizado y archivado; dependencia fase 4 cumplida | Recorte inicial stdio: operaciones compartidas habilitadas por política, 23/43/44 herramientas y siete exclusiones explícitas de administración/archivos; catálogo core 51 intacto. SDK real modern/legacy, regresión/revisión y dos gates de consulta/lock aprobados, sin LLM ni pantalla. Puede adelantarse a 5c; no completa toda la paridad futura de 6c. |
 | 7 | `evaluate-qwen4b-lora` — fases 4/5c/6c estables | Smoke local completado: MLX carga Qwen3.5-4B, entrena LoRA y el harness habla con `mlx_lm.server`; el 4B todavía no usa `retrieval.search` de forma fiable. Falta baseline comparable, dataset real, 9B y tool-calling. [Evidencia](verification-qwen35-lora.md). No bloquea uso normal. |
 | 8 | Cambios separados futuros | Sincronización entre Macs y versión web, después de uso local estable; diseño de conflictos/autenticación propio. |
+| 9 | Rendimiento y huella, pedida por el usuario el 17/11/2026. [`measure-performance-baseline`](../openspec/changes/measure-performance-baseline/proposal.md) **implementado con niveles estático, headless y de datos; falta el nivel nativo, que requiere autorización de pantalla**. [Línea base](verification-performance-baseline.md) y [método](performance.md). Siguientes cambios orientativos, ordenados por impacto medido: 1) eliminar los temporales Swift que cada `tauri dev` deja y su recompilación (90–120 MB por inicio, sin cambio visible); 2) costo en reposo de la portada ASCII (43–52% de un núcleo frente a <1% sin portada; requiere decisión visual del usuario); 3) build optimizado y app empaquetada para el uso diario, dimensionado con el nivel nativo; 4) picos de navegación de ~1 s con 8.000 entidades y cuadros perdidos de overlays en WebKit; 5) división del bundle (editor ~280 KB en el arranque) y portada PNG de 3,2 MB. | Mejoras medidas antes/después contra la línea base, sin degradación visible no aprobada. Los presupuestos propuestos esperan confirmación del usuario. Una reescritura nativa de la interfaz sólo se evalúa si la línea base nativa muestra que WebKit impide cumplirlos. |
 
 **Primera entrega utilizable:** completar fases 0–2 permite notas y productividad local. **Entrega que cumple la visión principal:** fases 3–6 permiten sistemas genéricos y agentes intercambiables con evidencia. LoRA es una investigación adicional. No se fija una fecha ficticia ni se promete que todo sea un MVP pequeño.
 
@@ -1295,9 +1343,9 @@ Se agrega un píxel transparente a la derecha del tirador vertical y se conserva
 
 `complete-liquid-glass-adoption` continúa activo y sin sincronizar. La decisión
 solicitada unifica el icono `+` de 16 px en las acciones New de barras y
-cabeceras, conservando las filas contextuales discretas. El anillo de foco se
-oculta tras interacción con puntero y vuelve al usar teclado; selección y
-arrastre mantienen sus propias señales. La implementación y los límites de
+cabeceras, conservando las filas contextuales discretas. El cambio original
+distinguió el foco de puntero del de teclado. Desde el 25/11, el foco de teclado
+usa una marca inferior neutra. La implementación inicial y los límites de
 verificación se registran en [la evidencia del cambio](verification-complete-liquid-glass-adoption.md).
 
 ## Actualización 05/11/2026: revisión de alineación
@@ -1313,6 +1361,7 @@ cambio permanece sin sincronizar ni archivar.
 La vista All de Notion, tanto en Home como en la página Tasks, filtra Status
 distinto de Done. La interfaz local usa `tasks_pending` para ese resultado;
 `tasks_all` conserva su contrato de todas las tareas y Done sigue separado.
+En Home, Done figura directamente antes de All y las herramientas de Tasks son Refresh y New.
 Ver [evidencia](verification-pending-tasks-view.md). Cambio sin sync ni archivo.
 
 ## Actualización 05/11/2026: calendario del Project

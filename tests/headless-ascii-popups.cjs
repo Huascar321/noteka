@@ -56,12 +56,35 @@ async (page) => {
   await advances(); check(true, 'ASCII advances while Side peek is focused');
   await switchMode('Center peek'); await page.locator('.peek-center .title-input').waitFor();
   await advances(); check(true, 'ASCII advances behind Center peek while Home remains visible');
+  const backdrop = page.getByRole('button', { name: 'Close center peek', exact: true });
+  await page.locator('.peek-center .title-input').hover();
+  const dim = await backdrop.evaluate(element => getComputedStyle(element).backgroundColor);
+  await page.mouse.move(4, 120);
+  check(await backdrop.evaluate((element, color) => element.matches(':hover') && getComputedStyle(element).backgroundColor === color, dim),
+    'Moving onto the Center peek backdrop preserves the translucent dimming');
+  await advances(); check(true, 'ASCII stays visible and advances after moving onto the backdrop');
   await switchMode('Full page'); await page.locator('.peek-full .title-input').waitFor();
   check(await stable(), 'Full page keeps the cover suspended while it completely covers Home');
   await switchMode('Center peek'); await page.locator('.peek-center .title-input').waitFor();
   await advances(); check(true, 'Center peek resumes the cover after Full page');
 
   check(await page.locator('.workspace-tab-panel.active canvas.ascii-shark').evaluate(element => element.isConnected), 'the same Home cover stays mounted through every popup');
+  const exit = await page.evaluate(async () => {
+    const panel = document.querySelector('.peek-center');
+    const veil = document.querySelector('.peek-backdrop');
+    const deadline = performance.now() + 2000;
+    let together = false;
+    panel.querySelector('button[aria-label="Close peek"]').click();
+    while (panel.isConnected && performance.now() < deadline) {
+      await new Promise(requestAnimationFrame);
+      const panelOpacity = Number(getComputedStyle(panel).opacity);
+      const veilOpacity = Number(getComputedStyle(veil).opacity);
+      if (veil.isConnected && panelOpacity > 0 && panelOpacity < 1 && veilOpacity > 0 && veilOpacity < 1) together = true;
+    }
+    return together && !panel.isConnected;
+  });
+  check(exit, 'Center peek and its backdrop fade together during close');
+  await advances(); check(true, 'Home cover keeps advancing after Center peek closes');
   check(errors.length === 0 && external.length === 0, `browser errors: ${JSON.stringify(errors)}; external requests: ${JSON.stringify(external)}`);
   await control('finish', { ok: true, checks });
 }

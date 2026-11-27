@@ -32,6 +32,10 @@ async fn weather_current_location() -> Result<Value, String> {
 }
 #[cfg(feature = "native-smoke")]
 mod smoke;
+#[cfg(all(feature = "native-smoke", feature = "native-perf"))]
+compile_error!("native-smoke and native-perf are mutually exclusive");
+#[cfg(feature = "native-perf")]
+mod perf;
 #[tauri::command]
 async fn operate(request: Value) -> Response {
     tauri::async_runtime::spawn_blocking(move || {
@@ -66,7 +70,7 @@ async fn google_pick() -> Result<Value, String> {
             .map_err(|error| format!("{}: {}", error.code, error.message))
     })
     .await
-    .map_err(|_| "El Picker no pudo completarse.".to_owned())?
+    .map_err(|_| "Google Picker could not complete the request.".to_owned())?
 }
 
 #[tauri::command]
@@ -76,7 +80,7 @@ async fn google_preview(file_id: String) -> Result<Value, String> {
             .map_err(|error| format!("{}: {}", error.code, error.message))
     })
     .await
-    .map_err(|_| "La previsualización no pudo completarse.".to_owned())?
+    .map_err(|_| "The preview could not be completed.".to_owned())?
 }
 
 fn external_url_allowed(url: &str) -> bool {
@@ -162,8 +166,25 @@ pub fn run() {
                 });
             }
         });
+    #[cfg(feature = "native-perf")]
+    let builder = builder
+        .invoke_handler(tauri::generate_handler![
+            operate,
+            pending_edits,
+            close_confirmed,
+            google_pick,
+            google_preview,
+            weather_current_location,
+            open_external,
+            perf::perf_report
+        ])
+        .setup(perf::setup);
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(feature = "native-perf")]
+    perf::prepare(&mut context);
     let app = builder
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Could not start Noteka");
     app.run(|app, event| {
         if let tauri::RunEvent::ExitRequested { api, .. } = event

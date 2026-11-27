@@ -49,8 +49,9 @@ Los iconos personalizados se guardan como adjuntos del workspace. El campo
 `payload.icon` puede contener `image-` más el UUID local sin guiones (38 bytes).
 La interfaz sólo interpreta ese patrón completo; las claves lógicas existentes
 mantienen su comportamiento. Un recurso ausente/incompatible usa un icono
-alternativo. Se admiten PNG/JPEG/GIF/WebP de hasta1MiB para presentación; no SVG
-ni HTML ejecutables. La lectura conserva el límite nativo de attachment.read;
+alternativo. Se admiten PNG/JPEG/GIF/WebP y SVG de hasta 1 MiB para presentación.
+El selector importa PNG y SVG como originales y los muestra mediante `<img>`.
+La lectura conserva el límite nativo de attachment.read;
 la cache de imágenes tiene máximo32 entradas y2 lecturas físicas simultáneas.
 
 El arte se comparte entre Home, contexto de tareas, relaciones, detalle,

@@ -17,6 +17,10 @@ implementar otros módulos de Notion o la propuesta Meeting Notes.
 
 ## Decisions
 
+Una Note vacía muestra directamente el párrafo inicial del editor. Conserva el
+foco con Enter desde el título y la inserción de listas y encabezados desde
+`/`. El acceso inicial de subtareas sigue siendo exclusivo de Tasks.
+
 1. Activación explícita de apariencia de página en la invocación de Note normal.
    El editor compartido conserva su presentación anterior para Task/Goal/Milestone.
 2. Menús locales sobre el Tiptap actual; no se añade otra librería/editor. Se

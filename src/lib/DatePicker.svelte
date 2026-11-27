@@ -4,17 +4,21 @@
   import { LIQUID_OPEN_MS as OPEN_MS, LIQUID_CLOSE_MS as CLOSE_MS, liquidMaterialFrames, liquidContentFrames } from './liquid-motion';
   import { calendarDays, civilToday, shiftDay, shiftMonth, validCivilDate } from './project-task-calendar';
 
-  let { anchor, value, timezone = 'UTC', focusOnOpen = false, onpick, onclose }: {
+  let { id, label, anchor, value, timezone, focusOnOpen = false, directEntry = false, onpick, onclose }: {
+    id: string;
+    label: string;
     anchor: HTMLElement;
     value: string;
-    timezone?: string;
+    timezone: string;
     focusOnOpen?: boolean;
+    directEntry?: boolean;
     onpick: (value: string) => void;
     onclose: (focus: boolean) => void;
   } = $props();
 
   const today = untrack(() => civilToday(timezone));
   const selected = $derived(validCivilDate(value) ? value : '');
+  let typedDate = $state(untrack(() => selected));
   let view = $state(untrack(() => (selected || today).slice(0, 7)));
   let focusDate = $state(untrack(() => selected || today));
   let panel: HTMLDivElement;
@@ -162,12 +166,17 @@
   function finishClose() {
     if (!closing) return;
     if (closeTimer) { clearTimeout(closeTimer); closeTimer = undefined; }
-    onclose(closeFocus);
+    const focused = document.activeElement;
+    onclose(closeFocus && (focused === document.body || anchor.contains(focused) || panel.contains(focused)));
   }
   function pick(next: string) {
     if (closing) return;
     onpick(next);
     requestClose(true);
+  }
+  function applyTypedDate(event: SubmitEvent) {
+    event.preventDefault();
+    if (validCivilDate(typedDate)) pick(typedDate);
   }
   onMount(() => {
     positionPanel();
@@ -219,7 +228,7 @@
   });
 </script>
 
-<div bind:this={panel} class="date-picker" class:ready class:closing role="dialog" tabindex="-1" aria-label="Choose due date" inert={closing}
+<div bind:this={panel} {id} class="date-picker" class:ready class:closing role="dialog" tabindex="-1" aria-label={label} inert={closing}
   style={`left:${position.left}px;top:${position.top}px;width:${position.width}px`}
   onkeydown={keys} onfocusout={focusOut}>
   <div bind:this={material} class="date-picker-material glass-menu" aria-hidden="true"><span class="date-picker-sheen"></span></div>
@@ -249,6 +258,13 @@
       </div>
     {/key}
   </div>
+  {#if directEntry}
+    <form class="date-picker-entry" onsubmit={applyTypedDate}>
+      <input type="text" class="glass-field" aria-label="Date (YYYY-MM-DD)" placeholder="YYYY-MM-DD"
+        maxlength="10" autocomplete="off" spellcheck="false" bind:value={typedDate} />
+      <button type="submit" class="glass-secondary" disabled={!validCivilDate(typedDate)}>Apply</button>
+    </form>
+  {/if}
   <div class="date-picker-footer">
     <button type="button" onclick={() => pick(today)}>Today</button>
     <button type="button" disabled={!selected} onclick={() => pick('')}>Clear</button>

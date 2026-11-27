@@ -14,6 +14,7 @@ async page => {
   await page.getByRole('navigation',{name:'Sections'}).getByRole('button',{name:'Tasks',exact:true}).click();
 
   stage='Inbox';let root=await view('Inbox');await settled(root,10);
+  check(await page.getByRole('main',{name:'Tasks page',exact:true}).locator('[data-home-section="project"]').count()===0,'Tasks has no separate Projects section');
   check(await root.getByText('Pending tasks without a local Project relation. Linking one to a project removes it from this view.').count()===0,'Inbox omits the explanatory note');
 
   stage='Scheduled';root=await view('Scheduled');await settled(root,14);
@@ -33,6 +34,59 @@ async page => {
 
   stage='Home Scheduled';await page.getByRole('navigation',{name:'Sections'}).getByRole('button',{name:'Home',exact:true}).click();root=await view('Scheduled');await settled(root,14);
   check(await root.getByRole('button',{name:'Load more',exact:true}).isVisible(),'Home Scheduled shares the fourteen-task page');
+  await root.getByRole('button',{name:'Load more',exact:true}).press('Enter');
+  await page.getByRole('main',{name:'Tasks page',exact:true}).waitFor();
+  check(await root.getByRole('group',{name:'Tasks views'}).getByRole('button',{name:'Scheduled',exact:true}).getAttribute('aria-pressed')==='true','Home Load more opens the Tasks page and keeps Scheduled selected');
+
+  stage='Home Done';
+  await page.getByRole('navigation',{name:'Sections'}).getByRole('button',{name:'Home',exact:true}).click();
+  root=tasksRoot();
+  const completed=await control('entity_create',{kind:'task',title:'Synthetic completed task',payload:{state:'done'}});
+  const homeTabs=root.getByRole('group',{name:'Tasks views'});
+  const labels=(await homeTabs.getByRole('button').allTextContents()).map(label=>label.trim());
+  check(labels.at(-2)==='Done' && labels.at(-1)==='All','Home puts Done directly before All');
+  check(!await root.getByRole('button',{name:'More views',exact:true}).count(),'Home omits the Tasks overflow menu');
+  await view('Done');
+  const completedRow=root.locator(`[data-entity-id="${completed.id}"]`);
+  await completedRow.waitFor();
+  check(await homeTabs.getByRole('button',{name:'Done',exact:true}).getAttribute('aria-pressed')==='true','Home Done selects the completed task view');
+  await view('All');await settled(root,14);
+  check(!await completedRow.count(),'Home All still excludes completed tasks');
+
+  stage='Project group controls';
+  const project=await control('entity_create',{kind:'project',title:'Synthetic grouped project',payload:{state:'doing'}});
+  const task=await control('entity_create',{kind:'task',title:'Synthetic grouped task',payload:{state:'todo'}});
+  await control('relation_add',{source_id:task.id,target_id:project.id,kind:'project',expected_revision:task.revision});
+  await page.getByRole('navigation',{name:'Sections'}).getByRole('button',{name:'Tasks',exact:true}).click();
+  root=await view('Today');
+  const group=root.locator(`[data-group-key="project:${project.id}"]`);
+  const row=group.getByRole('button',{name:'Open Synthetic grouped task',exact:true});
+  await row.waitFor();
+  const chevron=group.locator('.task-group-toggle');
+  await chevron.press('Space');
+  check(await chevron.getAttribute('aria-expanded')==='false' && !await row.isVisible(),'Group chevron hides tasks by keyboard');
+  await group.getByRole('button',{name:'Open Synthetic grouped project',exact:true}).click();
+  const peek=page.locator('.workspace-tab-panel.peek:not(.peek-hidden):visible').last();
+  await peek.getByLabel('Entity title').waitFor();
+  check(await peek.getByLabel('Entity title').inputValue()===project.title,'Project name opens the original');
+  await peek.getByRole('button',{name:'Close peek',exact:true}).click();await peek.waitFor({state:'hidden'});
+  check(await chevron.getAttribute('aria-expanded')==='false','Opening the project keeps its group collapsed');
+
+  stage='Today after a priority edit';
+  await chevron.press('Space');
+  await row.click();
+  await peek.getByRole('button',{name:'Task priority: Normal',exact:true}).click();
+  const high = peek.getByRole('menuitemradio',{name:'High',exact:true});
+  check(await high.locator('.task-high-priority').isVisible(),'Priority menu shows the High flame');
+  await high.click();
+  await peek.getByRole('button',{name:/^Save/}).first().click();
+  await peek.locator('.save-status').filter({hasText:/^Saved$/}).waitFor();
+  await peek.getByRole('button',{name:'Close peek',exact:true}).click();
+  await peek.waitFor({state:'hidden'});
+  const flame = row.locator('.task-high-priority');
+  await flame.waitFor();
+  check(await flame.isVisible(),'Saving High refreshes the open Today list');
+  check(await flame.evaluate(icon => icon.previousElementSibling?.getBoundingClientRect().right < icon.getBoundingClientRect().left),'The High flame follows the task title');
 
   check(!errors.length&&!external.length,'No page errors or external requests');await control('finish',{ok:true,checks});return{ok:true,count:checks.length};
  }catch(e){throw Error(`${stage}: ${e.stack||e}`);}

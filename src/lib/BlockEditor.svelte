@@ -2,7 +2,7 @@
   import { liquidSurface, liquidTransition } from './liquid-overlay';
   import AppIcon from './AppIcon.svelte';
   import { shortcutLabel } from './shortcuts';
-  import { onMount, untrack, mount, unmount } from 'svelte';
+  import { getContext, onMount, untrack, mount, unmount } from 'svelte';
   import { Editor, Node } from '@tiptap/core';
   import { NodeSelection, TextSelection } from '@tiptap/pm/state';
   import { closeHistory } from '@tiptap/pm/history';
@@ -10,25 +10,31 @@
   import UniqueID from '@tiptap/extension-unique-id';
   import TaskList from '@tiptap/extension-task-list';
   import TaskItem from '@tiptap/extension-task-item';
+  import { CodeBlockEditor, codeSettings } from './code-block-editor';
+  import { CODE_LANGUAGE_CONTEXT } from './code-language-preference';
   import { toEditor, fromEditor } from './editor-adapter';
   import { SourceLocator, sourceKey } from './source-locator';
-  import { DocumentTableView } from './document-table-view';
   import { operate } from './api';
   import EmbeddedCollectionView from './EmbeddedCollectionView.svelte';
+  import SubtaskBlock from './SubtaskBlock.svelte';
   import { ReadQueue, ReadLifetime } from './embedded-reads';
+  import { findPageSuggestions, noteMentionQuery, pageReference, pageReferenceUrl, type PageSuggestion } from './note-mentions';
   import { slashQuery, matchingBlocks, topLevelBlock, blockById, copyWithNewIds, movePageBlock, popoverPosition } from './editor-page-controls';
-  import type { Attachment, AttachmentData, Block, Document, Entity, Collection, CollectionBundle, CollectionView, Contract } from './contracts.generated';
+  import type { Attachment, AttachmentData, Document, Entity, Collection, CollectionBundle, CollectionView, Contract } from './contracts.generated';
 
-  let { initial, disabled = false, workspace, focusBlock, label = "Note content", placeholder = '', showStarters = false, starterContext = 'task', pageStyle = false, onchange, onerror, oninvalid, onopen }: {
+  let { initial, disabled = false, workspace, focusBlock, label = "Note content", placeholder = '', showSubtaskStarter = false, pageStyle = false, noteMentionSource, onchange, onerror, oninvalid, onopen, subtaskBoard }: {
     initial: Document; disabled?: boolean; workspace: string;
     focusBlock?: string;
-    label?: string; placeholder?: string; showStarters?: boolean; starterContext?: 'task' | 'note';
+    label?: string; placeholder?: string; showSubtaskStarter?: boolean;
+    noteMentionSource?: string;
     pageStyle?: boolean;
     onchange: (document: Document) => void; onerror: (message: string) => void;
     oninvalid: (raw: string, message: string) => void;
     onopen: (entity: Entity) => Promise<void>;
+    subtaskBoard?: { parentId?: string; timezone: string; disabled: boolean; needsSave: boolean; oncreate: (seed: Record<string, unknown>) => void };
   } = $props();
   let element: HTMLDivElement;
+  const detectCodeLanguage = getContext<() => boolean>(CODE_LANGUAGE_CONTEXT);
   let editor = $state.raw<Editor>();
   let shell: HTMLDivElement;
   let bodyEmpty = $state(false);
@@ -36,7 +42,7 @@
   function canStartBody(current: Editor) {
     const doc = current.state.doc;
     // Empty list items, headings and other existing structures are content.
-    // Starter choices may replace only the single blank paragraph.
+    // The subtask starter may replace only the single blank paragraph.
     return doc.childCount === 1 && doc.firstChild?.type.name === 'paragraph' && doc.firstChild.content.size === 0;
   }
   export function focusStart() {
@@ -44,6 +50,15 @@
     starterChosen = true;
     editor.commands.focus('start');
     if (pageStyle) editor.view.focus();
+  }
+  export function addSubtasks() {
+    if (disabled || !editor || !subtaskBoard) return;
+    const id = crypto.randomUUID();
+    const replaced = canStartBody(editor) ? editor.state.doc.content.size : 0;
+    starterChosen = true;
+    editor.chain().command(({ tr }) => { closeHistory(tr); return true; })
+      .insertContentAt({ from: 0, to: replaced }, { type: 'subtaskBoard', attrs: { id } }).setNodeSelection(0).run();
+    queueMicrotask(() => shell.querySelector<HTMLElement>(`.subtasks-node[data-block-id="${id}"] h2`)?.focus());
   }
   export function appendGoalLog(date: string) {
     if (disabled || !editor) return;
@@ -53,16 +68,6 @@
       { type: 'paragraph', attrs: { id: crypto.randomUUID() } },
     ]).focus('end').run();
     editor.view.focus();
-  }
-  function startBody(kind: 'empty' | 'checklist' | 'notes') {
-    if (disabled || !editor || !canStartBody(editor)) return;
-    if (kind === 'empty') { focusStart(); return; }
-    const paragraph = (): Block => ({ id: crypto.randomUUID(), type: 'paragraph', content: [] });
-    const heading = (text: string): Block => ({ id: crypto.randomUUID(), type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text }] });
-    const blocks: Block[] = kind === 'checklist' ? [{ id: crypto.randomUUID(), type: 'task_list', content: [], children: [0, 1].map(() => ({ id: crypto.randomUUID(), type: 'task_item', attrs: { checked: false }, content: [], children: [paragraph()] })) }]
-      : [heading("Context"), paragraph(), heading("Notes"), paragraph()];
-    starterChosen = true;
-    editor.chain().command(({ tr }) => { closeHistory(tr); return true; }).setContent(toEditor({ schema_version: 2, blocks }), { emitUpdate: true, errorOnInvalidContent: true }).focus('start').run();
   }
   let slash = $state(false);
   let slashStart = 0;
@@ -82,7 +87,8 @@
   let savedRange: { from: number; to: number } | null = null;
   let insertionRange: { from: number; to: number } | null = null;
   let draggingId = $state<string | null>(null);
-  let dragCandidate: string | null = null;
+  let dragCandidate: { id: string; index: number; pointerId: number; x: number; y: number } | null = null;
+  let suppressGripClick = false;
   let pointerBlockId = $state<string | null>(null);
   let lastPointer: { x: number; y: number } | null = null;
   let dropTarget = $state<{ index: number; top: number } | null>(null);
@@ -108,6 +114,101 @@
   }
   let documentVersion = 2;
   const reads = new ReadQueue(2);
+  const mentionMenuId = `${menuId}-note-mentions`;
+  let mention = $state.raw<ReturnType<typeof noteMentionQuery>>(null);
+  let mentionOptions = $state.raw<PageSuggestion[]>([]);
+  let mentionIndex = $state(0);
+  let mentionStatus = $state('');
+  let mentionPosition = $state({ left: 0, top: 0 });
+  let mentionEdited = false;
+  let dismissedMention: number | null = null;
+
+  $effect(() => {
+    const query = mention?.query;
+    const source = noteMentionSource || undefined;
+    const path = workspace;
+    if (query === undefined) return;
+    const request = new AbortController();
+    const timer = setTimeout(() => {
+      void reads.run(() => findPageSuggestions(path, query, source, request.signal), request.signal).then(options => {
+        if (request.signal.aborted) return;
+        mentionOptions = options;
+        mentionStatus = options.length ? '' : 'No matching pages';
+        notifyTransaction();
+      }).catch(() => { if (!request.signal.aborted) mentionStatus = 'Could not search pages'; });
+    }, query ? 100 : 0);
+    return () => { clearTimeout(timer); request.abort(); };
+  });
+
+  $effect(() => {
+    const dom = editor?.view.dom;
+    if (!dom || !mention) return;
+    dom.setAttribute('aria-controls', mentionMenuId);
+    if (mentionOptions.length) dom.setAttribute('aria-activedescendant', `${mentionMenuId}-${mentionIndex}`);
+    return () => { dom.removeAttribute('aria-controls'); dom.removeAttribute('aria-activedescendant'); };
+  });
+
+  function dismissMention() {
+    if (mention) dismissedMention = mention.from;
+    mention = null;
+  }
+
+  function syncMention(current: Editor, rect: ReturnType<typeof selectionRect>) {
+    const edited = mentionEdited;
+    mentionEdited = false;
+    if (!current.isFocused || current.view.composing || !rect || pageMenu || blockMenu || panel || picker) { dismissMention(); return; }
+    const next = noteMentionQuery(current);
+    if (!next) { mention = null; dismissedMention = null; return; }
+    if (next.from === dismissedMention || (!mention && !edited)) return;
+    if (mention?.from !== next.from || mention?.to !== next.to || mention?.query !== next.query) {
+      mentionOptions = []; mentionIndex = 0; mentionStatus = 'Searching pages…';
+      mention = next;
+    }
+    mentionPosition = popoverPosition(rect, 280, Math.min(276, mentionOptions.length * 32 + 16));
+  }
+
+  function insertMention(option: PageSuggestion) {
+    if (!editor || disabled || !mention) return;
+    const current = noteMentionQuery(editor);
+    if (!current || current.from !== mention.from || current.to !== mention.to || current.query !== mention.query) return;
+    dismissMention();
+    const { state, view } = editor;
+    const { from, to } = current;
+    const label = `@${option.title}`;
+    const marks = (state.storedMarks ?? state.selection.$from.marks()).filter(mark => mark.type !== state.schema.marks.link);
+    const link = state.schema.marks.link.create({ href: pageReferenceUrl(option), target: null });
+    const tr = closeHistory(state.tr).replaceWith(from, to, [state.schema.text(label, [...marks, link]), state.schema.text(' ', marks)]);
+    tr.setSelection(TextSelection.create(tr.doc, from + label.length + 1)).setStoredMarks(marks);
+    view.dispatch(tr.scrollIntoView());
+    view.focus();
+  }
+
+  function mentionKeydown(event: KeyboardEvent) {
+    if (!mention) return false;
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismissMention(); return true; }
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !mentionOptions.length) return false;
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      event.preventDefault(); insertMention(mentionOptions[mentionIndex]); return true;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return false;
+    event.preventDefault();
+    const count = mentionOptions.length;
+    mentionIndex = (mentionIndex + count + (event.key === 'ArrowDown' ? 1 : -1)) % count;
+    queueMicrotask(() => shell.querySelector('[data-note-mentions] [aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
+    return true;
+  }
+
+  function activatePageLink(event: MouseEvent | KeyboardEvent) {
+    const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+    const reference = pageReference(anchor?.getAttribute('href') ?? '');
+    if (!reference) return false;
+    event.preventDefault();
+    const epoch = generation;
+    void operate<Entity>({ operation: 'entity.get', input: { id: reference.id } }, workspace).then(entity => {
+      if (epoch === generation && entity.kind === reference.kind) return onopen(entity);
+    }).catch(() => { if (epoch === generation) onerror('Could not open the mentioned page.'); });
+    return true;
+  }
   let picker = $state(false), pickerBusy = $state(false), pickerError = $state('');
   let pickerCollections = $state<Collection[]>([]), pickerCursor = $state<string | null>(null);
   let pickerCollection = $state(''), pickerView = $state(''), pickerViews = $state<CollectionView[]>([]);
@@ -161,7 +262,7 @@
   function syncPageUI() {
     if (!pageStyle || !editor || !shell) return;
     const current = editor;
-    if (disabled || !shell.getClientRects().length) { bubble = null; pointerBlockId = null; return; }
+    if (disabled || !shell.getClientRects().length) { bubble = null; pointerBlockId = null; dismissMention(); return; }
     updateHoveredBlock();
     if (current.isFocused && !panel && !picker && !blockMenu && pageMenu !== 'insert' && pageMenu !== 'turn') {
       const candidate = slashQuery(current);
@@ -172,12 +273,14 @@
       }
     }
     const rect = selectionRect();
+    syncMention(current, rect);
     if (pageMenu && rect) menuPosition = popoverPosition(rect, 320, Math.min(420, menuItems.length * 51 + 72));
     const formattingFocus = current.isFocused || shell.querySelector('.selection-toolbar')?.contains(document.activeElement);
-    bubble = formattingFocus && !current.state.selection.empty && !(current.state.selection instanceof NodeSelection) && !pageMenu && !panel && !picker && !blockMenu && rect
+    bubble = formattingFocus && !current.state.selection.empty && !(current.state.selection instanceof NodeSelection) && !pageMenu && !panel && !picker && !blockMenu && !mention && rect
       ? popoverPosition(rect, 362, 40, true) : null;
   }
   function closeMenus(focus = true) {
+    dismissMention();
     dismissedSlash = editor ? slashQuery(editor)?.from ?? null : null;
     pageMenu = null; blockMenu = false; panel = null; panelError = ''; insertionRange = null;
     if (focus && !disabled) editor?.view.focus();
@@ -230,8 +333,9 @@
     if (!lastPointer || !target || (target !== surface && !page.contains(target)) || target.closest('.editor-popover')) { pointerBlockId = null; return; }
     const editorRect = editor.view.dom.getBoundingClientRect();
     const left = Math.max(editorRect.left, Math.min(lastPointer.x, editorRect.right - 1));
+    const boardId = target.closest<HTMLElement>('.subtasks-node')?.dataset.blockId;
     const hit = editor.view.posAtCoords({ left, top: lastPointer.y });
-    const block = hit && topLevelBlock(editor.state.doc, hit.pos);
+    const block = boardId ? blockById(editor.state.doc, boardId) : hit && topLevelBlock(editor.state.doc, hit.pos);
     const dom = block && editor.view.nodeDOM(block.pos);
     const rect = dom instanceof HTMLElement ? dom.getBoundingClientRect() : null;
     if (!block || !rect || lastPointer.y < rect.top || lastPointer.y > rect.bottom) { pointerBlockId = null; return; }
@@ -281,29 +385,66 @@
     }
     current.view.dispatch(tr.scrollIntoView()); current.view.focus();
   }
-  function startDrag(event: DragEvent) {
-    if (!editor || disabled || !handle || !event.dataTransfer) { event.preventDefault(); return; }
-    draggingId = dragCandidate ?? handle.id; blockMenu = false; pageMenu = null; bubble = null;
-    event.dataTransfer.setData('application/x-noteka-block', draggingId); event.dataTransfer.effectAllowed = 'move';
-    const block = blockById(editor.state.doc, draggingId), dom = block && editor.view.nodeDOM(block.pos);
-    if (dom instanceof HTMLElement) event.dataTransfer.setDragImage(dom, 0, 0);
+  function pressBlockGrip(event: PointerEvent & { currentTarget: HTMLButtonElement }) {
+    if (disabled || !handle || !event.isPrimary || event.button !== 0) return;
+    suppressGripClick = false;
+    dragCandidate = { id: handle.id, index: handle.index, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
   }
-  function dragOver(event: DragEvent) {
-    if (!editor || !draggingId || disabled) return;
+  function blockDestination(x: number, y: number, sourceIndex: number) {
+    if (!editor || disabled) return null;
+    const target = document.elementFromPoint(x, y);
+    const pane = shell.closest('main.editor') ?? shell;
+    const page = shell.closest('.page') ?? shell;
+    if (!target || (target !== pane && !page.contains(target)) || target.closest('.editor-popover')) return null;
+    const bounds = editor.view.dom.getBoundingClientRect();
+    const shellTop = shell.getBoundingClientRect().top;
+    if (y < shellTop || bounds.width < 2 || bounds.height < 2) return null;
+    // The grip sits in the gutter. Resolve its vertical position inside the editor.
+    const left = Math.max(bounds.left + 1, Math.min(x, bounds.right - 1));
+    const top = Math.max(bounds.top + 1, Math.min(y, bounds.bottom - 1));
+    const hit = editor.view.posAtCoords({ left, top });
+    const block = hit && topLevelBlock(editor.state.doc, hit.inside >= 0 ? hit.inside : hit.pos);
+    const dom = block && editor.view.nodeDOM(block.pos);
+    if (!block || !(dom instanceof HTMLElement)) return null;
+    const rect = dom.getBoundingClientRect(), after = y > (rect.top + rect.bottom) / 2;
+    const index = block.index + Number(after);
+    if (index === sourceIndex || index === sourceIndex + 1) return null;
+    return { index, top: (after ? rect.bottom : rect.top) - shellTop - 1 };
+  }
+  function moveBlockPointer(event: PointerEvent) {
+    const candidate = dragCandidate;
+    if (!candidate || candidate.pointerId !== event.pointerId) return;
+    if (disabled || event.buttons !== 1) { cancelBlockDrag(); return; }
+    if (!draggingId) {
+      if (Math.hypot(event.clientX - candidate.x, event.clientY - candidate.y) < 6) return;
+      draggingId = candidate.id;
+      suppressGripClick = true;
+      closeMenus(false); bubble = null;
+    }
+    event.preventDefault();
+    dropTarget = blockDestination(event.clientX, event.clientY, candidate.index);
+  }
+  function cancelBlockDrag(event?: PointerEvent) {
+    if (event && dragCandidate?.pointerId !== event.pointerId) return;
+    draggingId = null; dragCandidate = null; dropTarget = null;
+  }
+  function cancelBlockDragOnEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !draggingId) return;
+    event.preventDefault(); cancelBlockDrag();
+  }
+  function releaseBlockGrip(event: PointerEvent) {
+    const candidate = dragCandidate;
+    if (!candidate || candidate.pointerId !== event.pointerId) return;
+    const destination = draggingId && blockDestination(event.clientX, event.clientY, candidate.index);
+    cancelBlockDrag();
+    if (editor && destination) movePageBlock(editor, candidate.id, destination.index);
     lastPointer = { x: event.clientX, y: event.clientY };
-    const hit = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
-    if (!hit) return;
-    const block = topLevelBlock(editor.state.doc, hit.pos), dom = block && editor.view.nodeDOM(block.pos);
-    if (!block || !(dom instanceof HTMLElement)) return;
-    event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-    const rect = dom.getBoundingClientRect(), after = event.clientY > (rect.top + rect.bottom) / 2;
-    dropTarget = { index: block.index + Number(after), top: (after ? rect.bottom : rect.top) - shell.getBoundingClientRect().top };
+    updateHoveredBlock();
   }
-  function dropBlock(event: DragEvent) {
-    if (!editor || !draggingId || !dropTarget) return false;
-    event.preventDefault(); event.stopPropagation();
-    if (!disabled) movePageBlock(editor, draggingId, dropTarget.index);
-    draggingId = null; dropTarget = null; return true;
+  function activateBlockGrip(event: MouseEvent) {
+    if (suppressGripClick && event.detail !== 0) { suppressGripClick = false; return; }
+    openBlockMenu();
   }
   function openPanel(kind: 'link' | 'attachment', fromSlash = false) {
     if (!editor || disabled) return;
@@ -403,6 +544,40 @@
       }; },
     });
   }
+  function subtasksNode() {
+    return Node.create({
+      name: 'subtaskBoard', group: 'block', atom: true,
+      renderHTML() { return ['div', { 'data-subtasks': '' }, 'Sub-Tasks']; },
+      addNodeView() { return ({ node }) => {
+        const dom = document.createElement('div');
+        dom.className = 'subtasks-node';
+        dom.contentEditable = 'false';
+        dom.dataset.blockId = node.attrs.id;
+        // The editor handle moves this block. Native selection dragging would cancel a card's pointer gesture.
+        dom.addEventListener('dragstart', event => event.preventDefault());
+        const component = mount(SubtaskBlock, { target: dom, props: {
+          get workspace() { return workspace; },
+          get timezone() { return subtaskBoard?.timezone ?? 'UTC'; },
+          get parentId() { return subtaskBoard?.parentId; },
+          get needsSave() { return subtaskBoard?.needsSave ?? false; },
+          get disabled() { return disabled || subtaskBoard?.disabled !== false; },
+          onopen: (entity: Entity) => onopen(entity),
+          oncreate: (seed: Record<string, unknown>) => subtaskBoard?.oncreate(seed),
+        } });
+        return {
+          dom,
+          update(next) {
+            if (next.type !== node.type) return false;
+            dom.dataset.blockId = next.attrs.id;
+            return true;
+          },
+          stopEvent() { return true; },
+          ignoreMutation(record) { return record.type !== 'selection'; },
+          destroy() { void unmount(component); },
+        };
+      }; },
+    });
+  }
   function attachmentNode(name: 'image' | 'file') {
     return Node.create({
       name, group: 'block', atom: true, draggable: true,
@@ -446,21 +621,26 @@
   }
   onMount(() => {
     documentVersion = initial.schema_version;
-    const visibleDocument = showStarters && initial.blocks.length === 0
+    const visibleDocument = pageStyle && initial.blocks.length === 0
       ? { ...initial, blocks: [{ id: crypto.randomUUID(), type: 'paragraph' as const, content: [] }] }
       : initial;
     editor = new Editor({
       element, content: toEditor(visibleDocument), editable: !disabled,
       extensions: [
-        StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, autolink: false, linkOnPaste: false, protocols: ['http', 'https', 'mailto'] }, underline: false, trailingNode: false }),
-        TaskList, TaskItem.configure({ nested: true }), attachmentNode('image'), attachmentNode('file'), collectionNode(), SourceLocator, DocumentTableView,
-        UniqueID.configure({ types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem', 'blockquote', 'horizontalRule', 'codeBlock', 'image', 'file', 'collectionView'], generateID: () => crypto.randomUUID() }),
+        StarterKit.configure({ codeBlock: false, heading: { levels: [1, 2, 3] }, link: {
+          openOnClick: false, autolink: false, linkOnPaste: false, protocols: ['http', 'https', 'mailto', 'noteka'],
+          isAllowedUri: (url, context) => /^noteka:/i.test(url) ? !!pageReference(url) : context.defaultValidate(url),
+        }, underline: false, trailingNode: false }),
+        CodeBlockEditor, TaskList, TaskItem.configure({ nested: true }), attachmentNode('image'), attachmentNode('file'), collectionNode(), subtasksNode(), SourceLocator,
+        UniqueID.configure({ types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem', 'blockquote', 'horizontalRule', 'codeBlock', 'image', 'file', 'collectionView', 'subtaskBoard'], generateID: () => crypto.randomUUID() }),
       ],
       editorProps: {
         attributes: { class: 'noteka-document', role: 'textbox', 'aria-label': label, 'aria-multiline': 'true', ...(placeholder ? { 'aria-placeholder': placeholder } : {}) },
+        handleDOMEvents: { click: (_view, event) => activatePageLink(event), auxclick: (_view, event) => event.button === 1 && activatePageLink(event), keydown: (_view, event) => event.key === 'Enter' && activatePageLink(event) },
         handleKeyDown(view, e) {
           if (pageStyle) {
             if (e.isComposing) return false;
+            if (mentionKeydown(e)) return true;
             if (pageMenu && commandKeydown(e)) return true;
             if (e.altKey && e.shiftKey && e.code === 'KeyB') { e.preventDefault(); placeHandle(view.state.selection.from); openBlockMenu(); return true; }
             if (e.altKey && e.shiftKey && e.code === 'KeyF' && !view.state.selection.empty) { e.preventDefault(); queueMicrotask(() => shell.querySelector<HTMLButtonElement>('.selection-toolbar button')?.focus()); return true; }
@@ -471,19 +651,28 @@
           else if (e.key === 'Escape') { slash = false; }
           return false;
         },
-        handlePaste(_view, event) {
+        handlePaste(view, event) {
           // Texto plano evita imágenes externas, IDs forjados y esquemas HTML no soportados.
           const plain = event.clipboardData?.getData('text/plain');
+          const { $from: from, $to: to } = view.state.selection;
+          if (plain !== undefined && from.sameParent(to) && from.parent.type.name === 'codeBlock') {
+            view.dispatch(view.state.tr.insertText(plain.replace(/\r\n?/g, '\n')).scrollIntoView());
+            return true;
+          }
           if (plain !== undefined) { editor?.commands.insertContent(plain.split(/\r?\n/).map(text => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }))); return true; }
           return true;
         },
-        handleDrop(_view, event, _slice, moved) { if (pageStyle && draggingId) { dropBlock(event); draggingId = null; dropTarget = null; return true; } if (moved) return false; event.preventDefault(); onerror("Import files using an explicit local path; URLs and clipboard images are not downloaded."); return true; },
+        handleDrop(_view, event, _slice, moved) { if (moved) return false; event.preventDefault(); onerror("Import files using an explicit local path; URLs and clipboard images are not downloaded."); return true; },
       },
-      onFocus() { if (showStarters) starterChosen = true; notifyTransaction(); },
+      onFocus() {
+        if (showSubtaskStarter || (pageStyle && !subtaskBoard)) starterChosen = true;
+        notifyTransaction();
+      },
       onBlur: notifyTransaction,
       onUpdate({ editor }) { bodyEmpty = canStartBody(editor); try { const document = fromEditor(editor.getJSON(), documentVersion); documentVersion = document.schema_version; onchange(document); } catch (e) { oninvalid(JSON.stringify(editor.getJSON(), null, 2), String(e)); } },
       onTransaction({ transaction }) {
         if (transaction.docChanged) {
+          mentionEdited = true;
           const map = (range: { from: number; to: number } | null) => range ? { from: transaction.mapping.map(range.from), to: transaction.mapping.map(range.to) } : null;
           savedRange = map(savedRange); insertionRange = map(insertionRange); pickerRange = map(pickerRange);
         }
@@ -493,6 +682,10 @@
     bodyEmpty = canStartBody(editor);
     function viewportChanged(event: Event) {
       if (event.target instanceof Element && event.target.closest('.editor-popover')) return;
+      if (draggingId && dragCandidate && lastPointer) {
+        dropTarget = blockDestination(lastPointer.x, lastPointer.y, dragCandidate.index);
+        return;
+      }
       if (pageStyle) { if (panel || blockMenu || pageMenu === 'insert' || pageMenu === 'turn') closeMenus(false); syncPageUI(); }
     }
     document.addEventListener('scroll', viewportChanged, true);
@@ -537,12 +730,19 @@
     writingSurface.addEventListener('click', continueBelowLast);
     document.addEventListener('pointermove', hoverBlock);
     document.addEventListener('pointerleave', clearHover);
+    document.addEventListener('keydown', cancelBlockDragOnEscape, true);
     window.addEventListener('blur', clearHover);
-    shell.addEventListener('dragover', dragOver);
-    shell.addEventListener('drop', dropBlock);
-    return () => { generation++; document.removeEventListener('scroll', viewportChanged, true); window.removeEventListener('resize', viewportChanged); writingSurface.removeEventListener('pointerdown', blankSpaceDown, true); writingSurface.removeEventListener('pointercancel', cancelBlankPointer, true); writingSurface.removeEventListener('click', continueBelowLast); document.removeEventListener('pointermove', hoverBlock); document.removeEventListener('pointerleave', clearHover); window.removeEventListener('blur', clearHover); shell.removeEventListener('dragover', dragOver); shell.removeEventListener('drop', dropBlock); editor?.destroy(); };
+    return () => { generation++; document.removeEventListener('scroll', viewportChanged, true); window.removeEventListener('resize', viewportChanged); writingSurface.removeEventListener('pointerdown', blankSpaceDown, true); writingSurface.removeEventListener('pointercancel', cancelBlankPointer, true); writingSurface.removeEventListener('click', continueBelowLast); document.removeEventListener('pointermove', hoverBlock); document.removeEventListener('pointerleave', clearHover); document.removeEventListener('keydown', cancelBlockDragOnEscape, true); window.removeEventListener('blur', clearHover); editor?.destroy(); };
   });
-  $effect(() => { editor?.setEditable(!disabled, false); editor?.view.dom.setAttribute('aria-readonly', String(disabled)); if (disabled) { bubble = null; pageMenu = null; blockMenu = false; panel = null; handle = null; } });
+  $effect(() => {
+    const current = editor;
+    const auto = detectCodeLanguage?.() ?? false;
+    if (!current || current.isDestroyed) return;
+    current.setEditable(!disabled, false);
+    current.view.dom.setAttribute('aria-readonly', String(disabled));
+    current.view.dispatch(current.state.tr.setMeta(codeSettings, auto));
+    if (disabled) { cancelBlockDrag(); bubble = null; pageMenu = null; blockMenu = false; panel = null; handle = null; dismissMention(); }
+  });
   $effect(() => {
     if (!editor || !pageStyle) return;
     const dom = editor.view.dom;
@@ -568,9 +768,9 @@
   });
 </script>
 
-<svelte:window onpointerup={() => { if (!draggingId) dragCandidate = null; }} onpointerdown={(event) => { if (pageStyle && shell && !shell.contains(event.target as globalThis.Node)) { closeMenus(false); picker = false; } }} onkeydown={(event) => { if (pageStyle && shell?.contains(event.target as globalThis.Node)) pageKeydown(event); }} />
+<svelte:window onblur={() => cancelBlockDrag()} onpointerdown={(event) => { if (pageStyle && shell && !shell.contains(event.target as globalThis.Node)) { closeMenus(false); picker = false; } }} onkeydown={(event) => { if (pageStyle && shell?.contains(event.target as globalThis.Node)) pageKeydown(event); }} />
 
-<div bind:this={shell} class="block-editor" class:page-editor={pageStyle} data-transaction={serial} data-empty={bodyEmpty} data-started={starterChosen}>
+<div bind:this={shell} class="block-editor" class:page-editor={pageStyle} class:is-block-dragging={!!draggingId} data-transaction={serial} data-empty={bodyEmpty} data-started={starterChosen}>
   {#if !pageStyle}
   <details class="format-controls"><summary>Formatting and blocks</summary>
   <div class="format-toolbar" role="toolbar" aria-label="Formatting and blocks">
@@ -590,11 +790,30 @@
   {#if pageStyle && handle && !disabled}
     <div class="block-handle-group" class:is-visible={pointerBlockId === handle.id || !!draggingId} data-block-id={handle.id} style:top={`${handle.top}px`} role="group" aria-label="Block controls">
       <button type="button" class="block-add" aria-label="Add block below" title="Add a block below" onmousedown={event => event.preventDefault()} onclick={addBlockBelow}><AppIcon name="plus" size={18} /></button>
-      <button bind:this={blockButton} type="button" class="block-grip" aria-label="Block actions" aria-haspopup="menu" aria-expanded={blockMenu} title="Drag to move · Click for actions · Alt+Shift+B" draggable="true" onpointerdown={() => { dragCandidate = handle?.id ?? null; }} ondragstart={startDrag} ondragend={() => { draggingId = null; dragCandidate = null; dropTarget = null; }} onclick={openBlockMenu}><AppIcon name="grip" size={18} /></button>
+      <button bind:this={blockButton} type="button" class="block-grip" aria-label="Block actions" aria-haspopup="menu" aria-expanded={blockMenu} title="Drag to move · Click for actions · Alt+Shift+B"
+        onpointerdown={pressBlockGrip} onpointermove={moveBlockPointer} onpointerup={releaseBlockGrip} onpointercancel={cancelBlockDrag} onlostpointercapture={cancelBlockDrag} onclick={activateBlockGrip}><AppIcon name="grip" size={18} /></button>
     </div>
   {/if}
   <div class="editor-surface" data-empty={bodyEmpty} data-placeholder={placeholder}><div bind:this={element}></div></div>
-  {#if showStarters && bodyEmpty && !starterChosen}<div class="task-body-starters" role="group" aria-label={starterContext === 'note' ? "Start note content" : "Start task content"}><p>Press Enter in the title to begin, or choose a structure.</p><button type="button" disabled={disabled} onclick={() => startBody('empty')}><AppIcon name="file-text" size={18} />Empty page</button><button type="button" disabled={disabled} onclick={() => startBody('checklist')}><AppIcon name="list-checks" size={18} />{starterContext === 'note' ? 'Checklist' : "Checklist"}</button><button type="button" disabled={disabled} onclick={() => startBody('notes')}><AppIcon name="notebook" size={18} />{starterContext === 'note' ? "Note with sections" : "Task notes"}</button></div>{/if}
+  {#if showSubtaskStarter && subtaskBoard && bodyEmpty && !starterChosen}
+    <div class="task-body-starters" role="group" aria-label="Start task content">
+      <button type="button" disabled={disabled} onclick={addSubtasks}><AppIcon name="columns" size={18} />Task with Sub-Tasks</button>
+    </div>
+  {/if}
+  {#if mention}
+    <div data-note-mentions class="editor-popover note-mention-menu glass-menu" use:liquidSurface={{ anchor: () => selectionRect() }}
+      in:liquidTransition|global out:liquidTransition|global style:left={`${mentionPosition.left}px`} style:top={`${mentionPosition.top}px`}>
+      <div id={mentionMenuId} role="listbox" aria-label="Mention a page" aria-busy={mentionStatus === 'Searching pages…'}>
+        {#each mentionOptions as option, index (option.id)}
+          <button type="button" role="option" id={`${mentionMenuId}-${index}`} tabindex="-1" aria-selected={index === mentionIndex}
+            onmousedown={event => event.preventDefault()} onclick={() => insertMention(option)}>
+            <AppIcon name={option.kind === 'task' ? 'task' : 'file-text'} size={16} /><span>{option.title}</span>
+          </button>
+        {/each}
+      </div>
+      {#if mentionStatus}<p role="status">{mentionStatus}</p>{/if}
+    </div>
+  {/if}
   {#if pageStyle && bubble && !disabled}
     <div class="selection-toolbar editor-popover glass-menu" use:liquidSurface={{ anchor: () => selectionRect() }} in:liquidTransition|global out:liquidTransition|global role="toolbar" aria-label="Text formatting" tabindex="-1" style:left={`${bubble.left}px`} style:top={`${bubble.top}px`} onmousedown={event => event.preventDefault()}>
       <button type="button" class="selection-block-type" aria-haspopup="listbox" onclick={() => openCommands('turn')} title="Turn into">{currentBlock}<AppIcon name="chevron-down" size={13} /></button>

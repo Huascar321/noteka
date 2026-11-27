@@ -1002,6 +1002,7 @@ pub(crate) fn record_create_in_transaction(
             payload: json!({"inbox":false}),
             document: input.document,
             context: None,
+            contexts: Vec::new(),
             record: Some(RecordSeed {
                 collection_id: input.collection_id,
                 values: input.values,

@@ -6,7 +6,7 @@ use crate::{
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
 
 pub const MAX_DOCUMENT_BYTES: usize = 1_048_576;
 pub const MAX_BLOCKS: usize = 10_000;
@@ -17,6 +17,14 @@ pub(crate) fn validate_document(document: &Document) -> Result<Value> {
     validate_json_limits(&value)?;
     crate::documents::validate(document)?;
     Ok(value)
+}
+fn validate_entity_document(kind: &EntityKind, document: &Document) -> Result<Value> {
+    if *kind != EntityKind::Task
+        && document.blocks.iter().any(|block| matches!(block.r#type, BlockKind::Subtasks))
+    {
+        return Err(CoreError::validation("Only tasks can contain subtasks blocks."));
+    }
+    validate_document(document)
 }
 pub(crate) fn validate_json_limits(value: &Value) -> Result<()> {
     validate_limits(value, MAX_DOCUMENT_BYTES)
@@ -59,6 +67,48 @@ pub(crate) fn title(input: &str) -> Result<String> {
 }
 fn payload(kind: &EntityKind, value: Value) -> Result<Value> {
     crate::productivity::payload(kind, value)
+}
+fn validate_task_parent(
+    conn: &Connection,
+    task_id: Option<&str>,
+    payload: &Value,
+    previous: Option<&Value>,
+    context: &mut MutationContext<'_>,
+) -> Result<()> {
+    let direct_parent = payload.get("parent_task_id").and_then(Value::as_str);
+    let previous_parent = previous
+        .and_then(|value| value.get("parent_task_id"))
+        .and_then(Value::as_str);
+    if direct_parent == previous_parent {
+        return Ok(());
+    }
+    let mut next = direct_parent.map(str::to_owned);
+    let mut visited = std::collections::HashSet::new();
+    while let Some(id) = next {
+        if task_id == Some(id.as_str()) || !visited.insert(id.clone()) {
+            return Err(CoreError::validation("Subtasks cannot form a cycle."));
+        }
+        let target: Option<(String, Option<String>, Option<String>)> = conn
+            .query_row(
+                "SELECT kind,archived_at,json_extract(payload,'$.parent_task_id') FROM entities WHERE id=?1",
+                [&id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?;
+        let Some((kind, archived_at, parent)) = target else {
+            return Err(CoreError::validation(
+                "The parent task does not exist in this workspace.",
+            ));
+        };
+        if kind != "task" || (direct_parent == Some(id.as_str()) && archived_at.is_some()) {
+            return Err(CoreError::validation(
+                "A subtask needs an active task as its parent.",
+            ));
+        }
+        context.observe(conn, ObjectKind::Entity, &[&id])?;
+        next = parent;
+    }
+    Ok(())
 }
 fn enum_string<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_value(v).unwrap().as_str().unwrap().into()
@@ -152,12 +202,22 @@ pub(crate) fn bump_in_transaction(
     operation: &str,
     context: &mut MutationContext<'_>,
 ) -> Result<()> {
+    record_entity_revision(conn, entity, operation, &context.now(), context)
+}
+
+pub(crate) fn record_entity_revision(
+    conn: &Connection,
+    entity: &Entity,
+    operation: &str,
+    updated_at: &str,
+    context: &mut MutationContext<'_>,
+) -> Result<()> {
     if entity.revision == u32::MAX {
         return Err(CoreError::validation("The revision limit was reached."));
     }
     conn.execute(
         "UPDATE entities SET revision=revision+1,updated_at=?2 WHERE id=?1",
-        params![entity.id, context.now()],
+        params![entity.id, updated_at],
     )?;
     change(
         conn,
@@ -203,6 +263,8 @@ pub(crate) fn create_in_transaction(
     let payload = payload(&input.kind, input.payload)?;
     if input.kind == EntityKind::Note {
         crate::goals::validate_note_links(conn, None, &payload, None, context)?;
+    } else if input.kind == EntityKind::Task {
+        validate_task_parent(conn, None, &payload, None, context)?;
     }
     if !matches!(input.kind, EntityKind::Note | EntityKind::Task) && input.document.is_some() {
         return Err(CoreError::validation(
@@ -210,9 +272,9 @@ pub(crate) fn create_in_transaction(
         ));
     }
     let document = if input.kind == EntityKind::Note {
-        Some(validate_document(&input.document.unwrap_or_default())?)
+        Some(validate_entity_document(&input.kind, &input.document.unwrap_or_default())?)
     } else {
-        input.document.map(|d| validate_document(&d)).transpose()?
+        input.document.map(|d| validate_entity_document(&input.kind, &d)).transpose()?
     };
     let entity_id = context.new_id(conn, "entity", ObjectKind::Entity)?;
     let timestamp = context.now();
@@ -239,16 +301,25 @@ pub(crate) fn create_in_transaction(
         )?;
         crate::documents::validate_references(conn, root, &d)?;
     }
-    if let Some(link) = input.context {
+    let mut links = input.context.into_iter().chain(input.contexts).peekable();
+    if links.peek().is_some() {
         let source = get(conn, &entity_id)?;
-        let target = get(conn, &link.target_id)?;
-        validate_relation(conn, &source, &target, &link.kind)?;
-        let relation_id = context.new_id(conn, "relation", ObjectKind::Relation)?;
-        context.observe(conn, ObjectKind::Relation, &[&relation_id])?;
-        conn.execute(
-            "INSERT INTO relations VALUES (?1,?2,?3,?4)",
-            params![relation_id, entity_id, target.id, enum_string(&link.kind)],
-        )?;
+        let mut seen = HashSet::new();
+        for link in links {
+            let kind = enum_string(&link.kind);
+            if !seen.insert((link.target_id.clone(), kind.clone())) {
+                continue;
+            }
+            context.observe(conn, ObjectKind::Entity, &[&link.target_id])?;
+            let target = get(conn, &link.target_id)?;
+            validate_relation(conn, &source, &target, &link.kind)?;
+            let relation_id = context.new_id(conn, "relation", ObjectKind::Relation)?;
+            context.observe(conn, ObjectKind::Relation, &[&relation_id])?;
+            conn.execute(
+                "INSERT INTO relations VALUES (?1,?2,?3,?4)",
+                params![relation_id, entity_id, target.id, kind],
+            )?;
+        }
     }
     let record_collection = input.record.as_ref().map(|r| r.collection_id.clone());
     if let Some(seed) = input.record {
@@ -355,6 +426,14 @@ pub(crate) fn update_in_transaction(
             Some(&current.payload),
             context,
         )?;
+    } else if changes_payload && current.kind == EntityKind::Task {
+        validate_task_parent(
+            conn,
+            Some(&current.id),
+            &payload,
+            Some(&current.payload),
+            context,
+        )?;
     }
     if let Some(d) = input.document {
         if !matches!(current.kind, EntityKind::Note | EntityKind::Task) {
@@ -368,7 +447,7 @@ pub(crate) fn update_in_transaction(
                 "The original document cannot be edited. Recover its JSON.",
             ));
         }
-        let d = validate_document(&d)?;
+        let d = validate_entity_document(&current.kind, &d)?;
         crate::documents::validate_references(conn, root, &d)?;
         context.observe(conn, ObjectKind::Document, &[&input.id])?;
         conn.execute(
@@ -443,8 +522,15 @@ impl Workspace {
         {
             return Err(CoreError::validation("Invalid state."));
         }
+        if input
+            .parent_task_id
+            .as_ref()
+            .is_some_and(|id| uuid::Uuid::parse_str(id).is_err())
+        {
+            return Err(CoreError::validation("Invalid parent task ID."));
+        }
         let kind = input.kind.as_ref().map(enum_string);
-        let mut stmt=self.conn.prepare("SELECT id FROM entities WHERE (archived_at IS NOT NULL)=?1 AND (?2 IS NULL OR kind=?2) AND (?3 IS NULL OR json_extract(payload,'$.state')=?3) AND (?4 IS NULL OR json_extract(payload,'$.classification')=?4) AND (created_at,id)>(?5,?6) ORDER BY created_at,id LIMIT ?7")?;
+        let mut stmt=self.conn.prepare("SELECT id FROM entities WHERE (archived_at IS NOT NULL)=?1 AND (?2 IS NULL OR kind=?2) AND (?3 IS NULL OR json_extract(payload,'$.state')=?3) AND (?4 IS NULL OR json_extract(payload,'$.classification')=?4) AND (?5 IS NULL OR (kind='task' AND json_extract(payload,'$.parent_task_id')=?5)) AND (created_at,id)>(?6,?7) ORDER BY created_at,id LIMIT ?8")?;
         let ids = stmt
             .query_map(
                 params![
@@ -452,6 +538,7 @@ impl Workspace {
                     kind,
                     input.state,
                     input.classification,
+                    input.parent_task_id,
                     time,
                     key,
                     n + 1

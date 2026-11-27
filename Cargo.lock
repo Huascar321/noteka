@@ -2905,12 +2905,15 @@ dependencies = [
  "noteka-pdfkit-runtime",
  "noteka-workspace-hack",
  "noteka-xlsx-protocol",
+ "png 0.18.1",
+ "roxmltree",
  "rusqlite",
  "schemars 1.2.2",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "url",
  "uuid",
 ]
 

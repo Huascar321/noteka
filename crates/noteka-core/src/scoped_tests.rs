@@ -108,11 +108,11 @@ fn exhaustive_policy_matches_all_typed_operations_and_catalog_without_changing_i
         );
         names.push(name.as_str());
     }
-    assert_eq!(names.len(), 66);
-    assert_eq!(READ.len(), 34);
+    assert_eq!(names.len(), 68);
+    assert_eq!(READ.len(), 35);
     assert_eq!(WRITE.len(), 23);
-    assert_eq!(EXCLUDED.len(), 7);
-    for (w, r, n) in [(false, false, 34), (true, false, 57), (true, true, 59)] {
+    assert_eq!(EXCLUDED.len(), 8);
+    for (w, r, n) in [(false, false, 35), (true, false, 58), (true, true, 60)] {
         let p = Policy::new(w, r).unwrap();
         assert_eq!(
             names
@@ -388,6 +388,7 @@ fn every_read_class_succeeds_on_readonly_main_with_committed_wal_and_preserves_o
         ("collection.get", json!({"id":collection["id"]})),
         ("collection.list", json!({})),
         ("database.query", json!({"collection_id":collection["id"]})),
+        ("document.backlinks", json!({"entity_id":record["id"]})),
         ("entity.get", json!({"id":record["id"]})),
         ("entity.list", json!({})),
         ("external.list", json!({"entity_id":record["id"]})),

@@ -33,10 +33,10 @@ export const ICON_SELECTION = {
   ellipsis: 'more-outline', undo: 'undo-outline',
   lock: 'lock-fill', 'lock-open': 'lock-fill',
 };
-// Small adaptations use only the selected official geometry; no outline-to-fill conversion.
+// Adapt selected geometry to Noteka's UI, keeping the source variant for motion.
 export const ICON_ADAPTATIONS = {
   'user-plus': 'user-plus', users: 'users', forward: 'double-arrow',
-  'sidebar-right': 'mirror', 'lock-open': 'open-shackle',
+  'sidebar-right': 'mirror', 'lock-open': 'open-shackle', task: 'single-task', tag: 'solid-tag',
 };
 export const SIDEBAR_MOTION_DURATION_MS = 1000;
 export const SIDEBAR_MOTIONS = {

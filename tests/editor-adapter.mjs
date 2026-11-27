@@ -2,7 +2,20 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toEditor, fromEditor, pendingJson } from '../src/lib/editor-adapter.ts';
+import { codeSyntax } from '../src/lib/code-syntax.ts';
 const rich = JSON.parse(readFileSync(new URL('./fixtures/rich-document.json', import.meta.url)));
+test('local code detection distinguishes statements, Python, and prose', () => {
+  const sql = "SELECT '📝' FROM notes WHERE id = 42;";
+  const detected = codeSyntax(sql, null, true);
+  assert.equal(detected.detected, 'sql');
+  assert.deepEqual(detected.tokens.filter(token => token.classes.includes('hljs-keyword'))
+    .map(token => sql.slice(token.from, token.to)), ['SELECT', 'FROM', 'WHERE']);
+  assert.equal(codeSyntax('def total(items):\n    return sum(items)', null, true).detected, 'python');
+  assert.deepEqual(codeSyntax('This is only a note and no programming language is intended.', null, true), { tokens: [] });
+  assert.deepEqual(codeSyntax(sql, 'plaintext', true), { tokens: [] });
+  assert.deepEqual(codeSyntax(sql, null, false), { tokens: [] });
+  assert.ok(codeSyntax(sql, 'sql', false).tokens.length);
+});
 test('v2 semantic round-trip with nesting, marks and stable IDs', () => assert.deepEqual(fromEditor(toEditor(rich)), rich));
 test('v1 upgrades only by explicit edit and keeps IDs', () => {
   const old = { schema_version: 1, blocks: [{ id: 'old', type: 'paragraph', content: [{ type: 'text', text: 'Hola' }] }] };

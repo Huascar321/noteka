@@ -13,6 +13,10 @@ documentos v1/v2/v3 y el guardado explícito de Noteka.
   funciona después de código, listas y encabezados. El cambio queda en el
   borrador, con undo/redo y guardado explícito.
 - Seleccioná texto para abrir la barra de negrita, cursiva, tachado, código y enlace.
+- En un bloque Code, elegí el lenguaje en su cabecera. El resaltado se aplica
+  al editar y el lenguaje elegido se guarda con el bloque. Plain Text muestra
+  texto plano. Auto usa la detección local si está activa en Preferences.
+  Los fragmentos ambiguos pueden permanecer en texto plano.
   Sólo se ofrecen las marcas que admite el documento local.
 - Escribí `/` al inicio de un bloque o después de un espacio para filtrar comandos.
   Usá ↑/↓ y Enter para elegir, Escape para seguir con la barra escrita. `/h1`,

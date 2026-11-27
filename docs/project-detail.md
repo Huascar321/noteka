@@ -22,7 +22,7 @@ aparte, mediante workflow.query/context y el cursor compartido anterior. Tasks
 ofrece las vistas List, Board y Calendar. List agrupa por los estados locales
 To Do/Doing/Done, usa un checkbox real para completar/reabrir y deja Done
 plegado; un estado no reconocido permanece visible como no disponible. Board muestra las columnas To Do/Doing/Done con tarjetas
-de título y vencimiento, conteo por columna y New task por columna. Notes muestra
+de título y vencimiento y New task por columna. Notes muestra
 sus títulos, iconos y tipos existentes; Goals/Milestones continúan en relaciones
 de contexto.
 
@@ -45,12 +45,11 @@ ContextLink del proyecto. Exigen resolver cambios del proyecto antes de capturar
 las filas abren sus originales con Guardar/Descartar/Cancelar. Nav abre Projects o
 Dashboard local.
 
-El Board permite mover una tarjeta a otra columna con arrastre o con el selector
-de estado de la tarjeta. Cada movimiento relee la revisión, actualiza `state` por
-`entity.update` con CAS y refresca el tablero y el progreso del proyecto. El orden
-dentro de una columna es determinista por vencimiento, título e ID; no se persiste
-un orden manual. No se agregan comentarios, filtros, orden manual, automatizaciones
-ni un editor de documento de Project.
+El Board usa las tarjetas y el arrastre de Projects. Se puede cambiar de columna
+o posición con el puntero o con **Move**, accesible con clic secundario o **Shift+F10** en la tarjeta. El estado y el orden se guardan en una
+operación atómica con CAS, y después se refrescan las tareas y el progreso del
+proyecto. Las tarjetas sin una posición guardada se ordenan por vencimiento,
+título e ID.
 
 El Project utiliza el grupo Recursos externos de las [herramientas compartidas](page-tools.md).
 El cambio de estado usa el payload existente; no hay migración, documento nuevo ni

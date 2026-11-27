@@ -6,7 +6,7 @@ export class OperationError extends Error {
   constructor(public detail: CoreError) { super(detail.message); }
 }
 const coordinatedReads = new Set<Request['command']['operation']>([
-  'home.query', 'entity.get', 'entity.list', 'relation.list', 'workflow.query', 'search.query',
+  'home.query', 'entity.get', 'entity.list', 'relation.list', 'document.backlinks', 'workflow.query', 'search.query',
   'collection.get', 'collection.list', 'database.query', 'template.list', 'extraction.search',
 ]);
 

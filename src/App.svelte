@@ -1,10 +1,13 @@
 <script lang="ts">
   import { liquidSurface, liquidTransition, hasLiquidOverlayWithin, liquidExitFinished } from './lib/liquid-overlay';
+  import { LIQUID_CLOSE_MS } from './lib/liquid-motion';
   import { onMount, tick, setContext, untrack } from 'svelte';
+  import { fade } from 'svelte/transition';
   import { isTauri } from '@tauri-apps/api/core';
   import { shortcutLabel } from './lib/shortcuts';
   import { listen } from '@tauri-apps/api/event';
   import { operate, setPending, closeConfirmed } from './lib/api';
+  import { markOnce } from './lib/perf-marks';
   import WorkspacePane from './lib/WorkspacePane.svelte';
   import SearchDialog from './lib/SearchDialog.svelte';
   import SettingsDialog from './lib/SettingsDialog.svelte';
@@ -14,14 +17,15 @@
   import WindowTitlebar from './lib/WindowTitlebar.svelte';
   import PanelResizeHandle from './lib/PanelResizeHandle.svelte';
   import { sidebarIconMotion } from './lib/sidebar-icon-motion';
-  import { PRIMARY_SECTIONS, targetTitle, targetIcon, type NavigationTarget, type PaneState, type Section, type WorkspacePaneApi } from './lib/navigation';
+  import { PRIMARY_SECTIONS, targetTitle, targetIcon, type NavigationTarget, type PaneState, type RelationOrigin, type Section, type WorkspacePaneApi } from './lib/navigation';
   import { readPrimaryColor, savePrimaryColor, primaryPalette, normalizeColor } from './lib/primary-color';
   import { readTheme, resolveTheme, saveTheme, type ThemePreference } from './lib/theme';
   import { installSmoothWheel, readSmoothWheel, saveSmoothWheel } from './lib/smooth-wheel';
+  import { CODE_LANGUAGE_CONTEXT, readCodeLanguageDetection, saveCodeLanguageDetection } from './lib/code-language-preference';
   import { readPeekMode, savePeekMode, type PeekMode, type PeekPresentation } from './lib/peek-mode';
   import { readPanelWidths, savePanelWidths, panelLimits, effectivePanelWidth, clampPanelWidth, sidePeekExcludesSidebar, PANEL_MOTION_MS, type PanelKind, type PanelWidths } from './lib/panel-widths';
   import { saveWorkspacePath } from './lib/workspace-startup';
-  import type { WorkspaceInfo } from './lib/contracts.generated';
+  import type { HomeView, WorkspaceInfo } from './lib/contracts.generated';
   import { WORKSPACE_ICON_CONTEXT } from './lib/visual-icon';
 
   type Tab = { id: string; initialTarget: NavigationTarget; state: PaneState; ownerId?: string; presentation?: PeekPresentation; returnFocus?: HTMLElement; sideHidden?: boolean; sideEpoch?: number; closing?: boolean };
@@ -81,6 +85,13 @@
   let themeError = $state('');
   let smoothWheel = $state(readSmoothWheel(() => localStorage));
   let smoothWheelError = $state('');
+  let detectCodeLanguage = $state(readCodeLanguageDetection(() => localStorage));
+  let codeLanguageError = $state('');
+  setContext(CODE_LANGUAGE_CONTEXT, () => detectCodeLanguage);
+  function changeCodeLanguageDetection(enabled: boolean) {
+    detectCodeLanguage = enabled;
+    codeLanguageError = saveCodeLanguageDetection(enabled, () => localStorage);
+  }
   const motionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduceMotion = $state(motionMedia.matches);
   $effect(() => { if (smoothWheel && !reduceMotion) return installSmoothWheel(document); });
@@ -154,12 +165,12 @@
     else sidebarOpen = false;
     if (focus) void tick().then(() => document.getElementById(`tab-${id}`)?.focus());
   }
-  async function navigate(section: Section) {
+  async function navigate(section: Section, initialView?: HomeView) {
     if (blocked || settingsOpen) return;
     sidebarOpen = false;
     if (activePeek && !(await closePeek(activePeek.id, false))) return;
     focusedId = activeId;
-    await paneRefs[activeId]?.navigate(section);
+    await paneRefs[activeId]?.navigate(section, initialView);
   }
   let searchAnchor = $state<HTMLElement | null>(null);
   let settingsAnchor = $state<HTMLElement | null>(null);
@@ -183,7 +194,7 @@
   async function openDetail(ownerId: string, target: NavigationTarget) {
     if (blocked || settingsOpen || resizing || !workspace || ownerId !== activeId) return;
     const existing = tabs.find(tab => tab.ownerId === ownerId);
-    if (existing && target.type === 'entity' && existing.state.entityId === target.id && (existing.sideHidden || !target.hit?.block_id)) { await revealPeek(existing); return; }
+    if (existing && target.type === 'entity' && !target.relationOrigin && existing.state.entityId === target.id && (existing.sideHidden || !target.hit?.block_id)) { await revealPeek(existing); return; }
     if (defaultPeekMode === 'tab') { addTab(target); return; }
     if (existing) {
       if (!(await revealPeek(existing))) return;
@@ -202,6 +213,23 @@
     tab.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     tabs = [...tabs, tab]; sidebarOpen = false;
     await revealPeek(tabs.find(item => item.id === tab.id)!);
+  }
+  async function returnToRelationOrigin(destinationId: string, origin: RelationOrigin): Promise<boolean> {
+    if (blocked || settingsOpen || searchMode) return true;
+    const source = tabs.find(tab => tab.id === origin.paneId);
+    if (!source || !paneRefs[source.id]?.matchesRelationOrigin(origin)) return false;
+    const destination = tabs.find(tab => tab.id === destinationId);
+    if (destination?.ownerId === source.id) {
+      await closePeek(destinationId);
+    } else {
+      activateTab(source.ownerId ?? source.id);
+      if (source.ownerId) await revealPeek(source);
+      else {
+        await tick();
+        document.querySelector<HTMLElement>(`#pane-${source.id} .editor`)?.focus({ preventScroll: true });
+      }
+    }
+    return true;
   }
   function hideSide(tab: Tab) {
     tab.sideEpoch = (tab.sideEpoch ?? 0) + 1; tab.sideHidden = true;
@@ -354,6 +382,7 @@
   }
   function beforeUnload(event: BeforeUnloadEvent) { if (protectedState) { event.preventDefault(); event.returnValue = ''; } }
   onMount(() => {
+    markOnce('noteka:shell-mounted');
     const focusRoot = document.documentElement;
     const pointerFocus = () => { focusRoot.dataset.focusModality = 'pointer'; };
     const keyboardFocus = (event: KeyboardEvent) => { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) focusRoot.dataset.focusModality = 'keyboard'; };
@@ -412,13 +441,15 @@
       {#if error}<div class="shell-error" role="alert">{error}<button aria-label="Dismiss notification" onclick={() => { error = ''; }}><AppIcon name="close" size={14} /></button></div>{/if}
       {#if panelWidthError}<div class="shell-error" role="status">{panelWidthError}<button aria-label="Dismiss width notification" onclick={() => { panelWidthError = ''; }}><AppIcon name="close" size={14} /></button></div>{/if}
       <div class="workspace-panels" class:has-side-peek={sideVisible}>
-        {#if activePeek?.presentation === 'center'}<button class="peek-backdrop" aria-label="Close center peek" tabindex="-1" disabled={blocked || searchMode !== null || settingsOpen} onclick={() => { if (activePeek) void closePeek(activePeek.id); }}></button>{/if}
+        {#if activePeek?.presentation === 'center'}<button class="peek-backdrop" aria-label="Close center peek" tabindex="-1"
+          out:fade|global={{ duration: reduceMotion ? 0 : LIQUID_CLOSE_MS }} disabled={blocked || searchMode !== null || settingsOpen}
+          onclick={() => { if (activePeek) void closePeek(activePeek.id); }}></button>{/if}
         {#each tabs as tab (tab.id)}
           {@const shown = tab.ownerId ? tab.ownerId === activeId : tab.id === activeId}
           {@const visiblyShown = shown && !(tab.ownerId && tab.presentation === 'side' && (tab.sideHidden || tab.closing))}
           {@const covered = !tab.ownerId && activePeek?.presentation === 'full'}
           <div class="workspace-tab-panel" use:liquidSurface={{ enabled: !!tab.ownerId && tab.presentation === 'center', anchor: () => tab.returnFocus }} in:liquidTransition|global out:liquidTransition|global class:active={tab.id === activeId} class:peek={!!tab.ownerId} class:peek-side={!!tab.ownerId && tab.presentation === 'side'} class:peek-center={!!tab.ownerId && tab.presentation === 'center'} class:peek-full={!!tab.ownerId && tab.presentation === 'full'} class:peek-hidden={!!tab.ownerId && tab.presentation === 'side' && !!(tab.sideHidden || tab.closing)} class:peek-narrow={sidePeekWidth < 480} id={`pane-${tab.id}`} role={tab.ownerId ? tab.presentation === 'center' ? 'dialog' : 'region' : 'tabpanel'} aria-modal={tab.ownerId && tab.presentation === 'center' ? true : undefined} aria-label={tab.ownerId ? `Details: ${tab.state.title}` : undefined} aria-labelledby={!tab.ownerId ? `tab-${tab.id}` : undefined} aria-hidden={(!visiblyShown || covered) && !tab.state.guarded ? true : undefined} hidden={!shown} inert={!visiblyShown || (!tab.ownerId && !tab.state.guarded && (covered || activePeek?.presentation === 'center'))} onfocusin={() => { focusedId = tab.id; }} onpointerdown={() => { focusedId = tab.id; }}>
-            <WorkspacePane bind:this={paneRefs[tab.id]} {workspace} paneId={tab.id} active={visiblyShown && focusedId === tab.id} visible={visiblyShown && !covered} sessionActive={shown} blocked={searchMode !== null || preparing || settingsOpen} initialTarget={tab.initialTarget} onstate={updateTab} onrequestdetail={!tab.ownerId ? target => openDetail(tab.id, target) : undefined} onnavigatesection={tab.ownerId ? async section => { await navigate(section); } : undefined} peekMode={tab.presentation ?? 'full'} {defaultPeekMode} {peekPreferenceError} onpresent={mode => presentPane(tab.id, mode)} ondefaultpeek={changeDefaultPeekMode} onclosepeek={tab.ownerId ? () => { void closePeek(tab.id); } : undefined} />
+            <WorkspacePane bind:this={paneRefs[tab.id]} {workspace} paneId={tab.id} active={visiblyShown && focusedId === tab.id} visible={visiblyShown && !covered} sessionActive={shown} blocked={searchMode !== null || preparing || settingsOpen} initialTarget={tab.initialTarget} onstate={updateTab} onmastersection={navigate} onTaskScheduleChanged={() => paneRefs[activeId]?.refreshTodayTasks()} onrequestdetail={!tab.ownerId ? target => openDetail(tab.id, target) : undefined} onreturnrelation={origin => returnToRelationOrigin(tab.id, origin)} onnavigatesection={tab.ownerId ? async section => { await navigate(section); } : undefined} peekMode={tab.presentation ?? 'full'} {defaultPeekMode} {peekPreferenceError} onpresent={mode => presentPane(tab.id, mode)} ondefaultpeek={changeDefaultPeekMode} onclosepeek={tab.ownerId ? () => { void closePeek(tab.id); } : undefined} />
             {#if tab.ownerId && tab.presentation === 'side'}<PanelResizeHandle label="Resize side peek" controls={`pane-${tab.id}`} edge="left" width={sidePeekWidth} min={sidePeekLimits.min} max={sidePeekLimits.max} disabled={!visiblyShown || blocked || searchMode !== null || settingsOpen} onstart={() => beginResize('sidePeek')} onresize={width => resizePanel('sidePeek', width)} onend={endResize} />{/if}
           </div>
         {/each}
@@ -426,6 +457,6 @@
     </section>
   </div>
   {#if searchMode}<SearchDialog anchor={searchAnchor} workspace={workspace.path} mode={searchMode} onclose={() => { searchMode = null; }} onchoose={chooseTarget} />{/if}
-  {#if settingsOpen}<SettingsDialog anchor={settingsAnchor} {primaryColor} {primaryColorError} onprimarycolorchange={changePrimaryColor} workspace={workspace.path} {theme} {themeError} {smoothWheel} {smoothWheelError} onsmoothwheelchange={changeSmoothWheel} {blocked} onthemechange={changeTheme} onworkspacechange={() => { void leaveWorkspace(); }} onclose={() => { settingsOpen = false; }} />{/if}
+  {#if settingsOpen}<SettingsDialog anchor={settingsAnchor} {primaryColor} {primaryColorError} onprimarycolorchange={changePrimaryColor} workspace={workspace.path} {theme} {themeError} {smoothWheel} {smoothWheelError} onsmoothwheelchange={changeSmoothWheel} {detectCodeLanguage} {codeLanguageError} ondetectcodelanguagechange={changeCodeLanguageDetection} {blocked} onthemechange={changeTheme} onworkspacechange={() => { void leaveWorkspace(); }} onclose={() => { settingsOpen = false; }} />{/if}
 {/if}
 </div>

@@ -83,19 +83,20 @@ async function session(f, mode, flags = [], context) {
   return { client, transport, tools, call, close, inputValidators, outputValidators };
 }
 for (const mode of [{ pin: '2026-07-28' }, 'legacy', 'auto']) {
-  for (const [flags, count] of [[[], 33], [['--allow-write'], 54], [['--allow-write', '--allow-run'], 56]]) {
+  for (const [flags, count] of [[[], 35], [['--allow-write'], 58], [['--allow-write', '--allow-run'], 60]]) {
     test(`independent official SDK ${JSON.stringify(mode)} ${count} tools, contracts and permissions`, { timeout: 30000 }, async t => {
       const f = fixture(), before = manifest(f.workspace), s = await session(f, mode, flags, t); t.after(s.close);
       assert.equal(s.tools.length, count); assert.deepEqual(s.tools.map(t => t.name), s.tools.map(t => t.name).sort());
       assert.equal(new Set(s.tools.map(t => t.name)).size, count); assert.deepEqual(manifest(f.workspace), before);
       const listed = await s.client.listResources(); assert.equal(listed.resources.length, 1); assert.equal(listed.resources[0].uri, 'noteka://catalog');
       const resource = JSON.parse((await s.client.readResource({ uri: 'noteka://catalog' })).contents[0].text);
-      assert.equal(Object.keys(resource.core_catalog.inputs).length, 63); assert.equal(resource.tools.length, count);
+      assert.equal(Object.keys(resource.core_catalog.inputs).length, 68); assert.equal(resource.tools.length, count);
       assert.deepEqual(resource.core_catalog, f.call('operations.describe').data);
       assert(!JSON.stringify(resource).includes(f.workspace));
       await assert.rejects(s.client.readResource({ uri: 'file:///etc/hosts' }));
       await assert.rejects(s.client.listTools({ cursor: 'x'.repeat(2049) }));
       const control = s.tools.find(t => t.name === 'noteka_extraction_control');
+      assert.equal(s.tools.find(t => t.name === 'noteka_document_backlinks')?.annotations.readOnlyHint, true);
       assert.equal(control.inputSchema.oneOf.length, flags.length ? 2 : 1);
       assert.equal(control.annotations.readOnlyHint, !flags.length);
       const validate = s.inputValidators.get(control.name);

@@ -239,7 +239,10 @@ fn read_row(r: &Row<'_>, day: &str, tz: chrono_tz::Tz) -> rusqlite::Result<ReadR
                             .as_ref()
                             .is_none_or(|source| source.collection == "Notes" && !source.archived),
                 );
-                meta.source_updated_at = fields.source.and_then(|source| source.updated_at);
+                if let Some(source) = fields.source {
+                    meta.source_created_at = source.created_at;
+                    meta.source_updated_at = source.updated_at;
+                }
                 meta.source_updated_days_ago = meta
                     .source_updated_at
                     .as_ref()
@@ -571,15 +574,28 @@ fn compare(a: &ReadRow, b: &ReadRow, view: HomeView) -> Ordering {
             .cmp(&b.meta.due_date.is_none())
             .then(a.meta.due_date.cmp(&b.meta.due_date))
             .then(a.entity.created_at.cmp(&b.entity.created_at)),
-        TasksToday | TasksWeek | TasksMonth | TasksScheduled => a
+        TasksToday | TasksWeek | TasksMonth => a
             .meta
             .due_date
             .cmp(&b.meta.due_date)
             .then(a.entity.created_at.cmp(&b.entity.created_at)),
-        TasksInbox | TasksUnclassified | TasksAll | TasksPending | TasksNoDue | NotesInbox
-        | NotesUnclassified => a.entity.created_at.cmp(&b.entity.created_at),
-        TasksActiveProjects | TasksProjectsInProgress => {
-            b.entity.created_at.cmp(&a.entity.created_at)
+        TasksUnclassified | TasksAll | TasksPending | NotesInbox | NotesUnclassified => {
+            a.entity.created_at.cmp(&b.entity.created_at)
+        }
+        TasksProjectsInProgress | TasksInbox | TasksScheduled | TasksNoDue | TasksActiveProjects => {
+            let priority = |row: &ReadRow| {
+                rank(
+                    row.meta.priority.as_deref().or(Some("normal")),
+                    &["high", "normal", "low"],
+                )
+            };
+            a.meta
+                .planned_date
+                .is_none()
+                .cmp(&b.meta.planned_date.is_none())
+                .then_with(|| a.meta.planned_date.cmp(&b.meta.planned_date))
+                .then_with(|| priority(a).cmp(&priority(b)))
+                .then_with(|| b.entity.created_at.cmp(&a.entity.created_at))
         }
         TasksDone | NotesAll => b.entity.updated_at.cmp(&a.entity.updated_at),
         NotesLibrary | NotesGeneral | NotesFavorites | NotesClips | NotesVoice | NotesJournal

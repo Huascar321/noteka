@@ -201,11 +201,13 @@ enum WorkflowAction {
 #[derive(Subcommand)]
 enum AttachmentAction {
     Import,
+    ImportIcon,
     Read,
 }
 #[derive(Subcommand)]
 enum DocumentAction {
     Export,
+    Backlinks,
 }
 #[derive(Subcommand)]
 enum WorkspaceAction {
@@ -213,6 +215,8 @@ enum WorkspaceAction {
     Open,
     Backup,
     Restore,
+    /// Apply a reviewed normalization plan for imported Notion Notes.
+    NormalizeNotionNotes,
 }
 #[derive(Subcommand)]
 enum OperationsAction {
@@ -308,6 +312,7 @@ impl Command {
                 WorkspaceAction::Open => "workspace.open",
                 WorkspaceAction::Backup => "workspace.backup",
                 WorkspaceAction::Restore => "workspace.restore",
+                WorkspaceAction::NormalizeNotionNotes => "workspace.normalize_notion_notes",
             },
             Self::Operations { .. } => "operations.describe",
             Self::Entity { action } => match action {
@@ -335,9 +340,13 @@ impl Command {
             },
             Self::Attachment { action } => match action {
                 AttachmentAction::Import => "attachment.import",
+                AttachmentAction::ImportIcon => "attachment.import_icon",
                 AttachmentAction::Read => "attachment.read",
             },
-            Self::Document { .. } => "document.export",
+            Self::Document { action } => match action {
+                DocumentAction::Export => "document.export",
+                DocumentAction::Backlinks => "document.backlinks",
+            },
         }
     }
 }
@@ -360,12 +369,21 @@ fn run(args: &Args) -> Response {
         } else {
             serde_json::from_slice(&buffer)?
         };
-        Ok(
-            json!({"workspace":args.workspace.as_ref().map(|p|p.to_string_lossy()),"command":{"operation":args.command.operation(),"input":input}}),
-        )
+        Ok(input)
     })();
     match result {
-        Ok(request) => noteka_core::execute_json(request, "cli"),
+        Ok(input) => {
+            if matches!(args.command, Command::Workspace { action: WorkspaceAction::NormalizeNotionNotes }) {
+                return match &args.workspace {
+                    Some(path) => noteka_core::normalize_notion_notes(path, input),
+                    None => noteka_core::error_response(CoreError::validation("Specify the workspace for the normalization plan.")),
+                };
+            }
+            noteka_core::execute_json(
+                json!({"workspace":args.workspace.as_ref().map(|p|p.to_string_lossy()),"command":{"operation":args.command.operation(),"input":input}}),
+                "cli",
+            )
+        }
         Err(error) => noteka_core::error_response(error),
     }
 }
@@ -436,8 +454,10 @@ mod tests {
                 actual.insert(args.command.operation().to_string());
             }
         }
+        // Workspace maintenance has a local CLI entry point outside the shared API.
+        assert!(actual.remove("workspace.normalize_notion_notes"));
         assert_eq!(actual, declared);
-        assert_eq!(actual.len(), 66);
+        assert_eq!(actual.len(), 68);
         let schema = noteka_core::contract_schema();
         let variants = schema["$defs"]["Operation"]["oneOf"]
             .as_array()

@@ -42,6 +42,7 @@ mod goals;
 mod home_contracts;
 mod local_http;
 mod mutations;
+mod note_normalization;
 mod ocr_contracts;
 mod ocr_index_projection;
 mod ocr_storage;
@@ -127,6 +128,7 @@ pub fn describe() -> Value {
         "entity.update":schemars::schema_for!(UpdateEntity),"entity.archive":schemars::schema_for!(RevisionInput),
         "entity.restore":schemars::schema_for!(RevisionInput),"relation.add":schemars::schema_for!(AddRelation),
         "relation.remove":schemars::schema_for!(RemoveRelation),"relation.list":schemars::schema_for!(ListRelations),
+        "document.backlinks":schemars::schema_for!(ListBacklinks),
         "changes.list":schemars::schema_for!(ListChanges),
         "formula.set":schemars::schema_for!(FormulaSet),"collection.create":schemars::schema_for!(CreateCollection),"collection.get":schemars::schema_for!(IdInput),"collection.list":schemars::schema_for!(ListCollections),"property.define":schemars::schema_for!(DefineProperty),
         "record.create":schemars::schema_for!(CreateRecord),"record.get":schemars::schema_for!(RecordInput),"record.attach":schemars::schema_for!(UpdateRecord),"record.update":schemars::schema_for!(UpdateRecord),"record.inverse":schemars::schema_for!(InverseQuery),"view.save":schemars::schema_for!(SaveView),"database.query":schemars::schema_for!(DatabaseQuery),
@@ -144,6 +146,7 @@ pub fn describe() -> Value {
     inputs["extraction.pdf_structure"] = json!(schemars::schema_for!(ReadPdfStructure));
     inputs["extraction.xlsx_cells"] = json!(schemars::schema_for!(ReadXlsxCells));
     inputs["external.link"] = json!(schemars::schema_for!(LinkExternalResource));
+    inputs["attachment.import_icon"] = json!(schemars::schema_for!(ImportIconAttachment));
     inputs["external.unlink"] = json!(schemars::schema_for!(UnlinkExternalResource));
     inputs["external.list"] = json!(schemars::schema_for!(ListExternalResources));
     inputs["extraction.index"] = json!(schemars::schema_for!(AttachmentIndexInput));
@@ -203,12 +206,13 @@ pub fn describe() -> Value {
             "workspace.backup" => json!(schemars::schema_for!(BackupInfo)),
             "entity.list" => json!(schemars::schema_for!(Page<Entity>)),
             "relation.list" => json!(schemars::schema_for!(Page<Relation>)),
+            "document.backlinks" => json!(schemars::schema_for!(BacklinkPage)),
             "external.link" | "external.unlink" => {
                 json!(schemars::schema_for!(ExternalResourceResult))
             }
             "external.list" => json!(schemars::schema_for!(Page<ExternalResource>)),
             "changes.list" => json!(schemars::schema_for!(Page<Change>)),
-            "attachment.import" => json!(schemars::schema_for!(Attachment)),
+            "attachment.import" | "attachment.import_icon" => json!(schemars::schema_for!(Attachment)),
             "attachment.read" => json!(schemars::schema_for!(AttachmentData)),
             "document.export" => json!(schemars::schema_for!(ExportResult)),
             "workflow.query" => json!(schemars::schema_for!(WorkflowPage)),
@@ -262,6 +266,13 @@ pub fn describe() -> Value {
 }
 pub fn error_response(error: CoreError) -> Response {
     envelope(workspace::id(), Err(error))
+}
+
+/// Apply a reviewed, workspace-specific normalization plan from the local CLI.
+pub fn normalize_notion_notes(path: &std::path::Path, plan: Value) -> Response {
+    let request = workspace::id();
+    let result = note_normalization::apply(path, plan, &request);
+    envelope(request, result)
 }
 fn envelope(request_id: String, result: Result<Value>) -> Response {
     match result {
@@ -435,6 +446,7 @@ fn dispatch_on_workspace(
             serde_json::to_value(w.relation_remove(i, origin, request_id)?)?
         }
         Operation::RelationList(i) => serde_json::to_value(w.relation_list(i)?)?,
+        Operation::DocumentBacklinks(i) => serde_json::to_value(w.document_backlinks(i)?)?,
         Operation::ExternalLink(i) => {
             serde_json::to_value(w.external_link(i, origin, request_id)?)?
         }
@@ -444,6 +456,7 @@ fn dispatch_on_workspace(
         Operation::ExternalList(i) => serde_json::to_value(w.external_list(i)?)?,
         Operation::ChangesList(i) => serde_json::to_value(w.changes_list(i)?)?,
         Operation::AttachmentImport(i) => serde_json::to_value(w.attachment_import(i)?)?,
+        Operation::AttachmentImportIcon(i) => serde_json::to_value(w.attachment_import_icon(i)?)?,
         Operation::AttachmentRead(i) => serde_json::to_value(w.attachment_read(i)?)?,
         Operation::DocumentExport(i) => serde_json::to_value(w.document_export(i)?)?,
         Operation::WorkflowQuery(i) => serde_json::to_value(w.workflow_query(i)?)?,

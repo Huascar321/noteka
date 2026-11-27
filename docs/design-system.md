@@ -41,7 +41,7 @@ Noteka usa una interfaz de contenido sobria con controles inspirados en vidrio
 de macOS. El contenido manda: notas, listas, formularios, tarjetas y editores
 mantienen fondos sólidos para leer y escribir. El vidrio se reserva para la
 navegación y las superficies que flotan sobre contenido. Los fondos son neutros;
-el color primario elegido en Settings identifica foco, iconos y acciones. Los
+el color primario elegido en Settings identifica iconos y acciones. Los
 colores semánticos (error, advertencia, estados de proyectos) conservan su
 significado y no se usan como decoración del vidrio.
 
@@ -70,7 +70,7 @@ conserva la identidad `n.` de su fecha de captura.
 ## Superficies y tokens
 
 `src/style.css` define `--bg`, `--surface`, `--text`, `--muted`, `--border`,
-`--accent`, `--focus` y `--selected` por tema. El acento personalizado se calcula
+`--accent`, `--keyboard-focus-ink` y `--selected` por tema. El acento personalizado se calcula
 en `src/lib/primary-color.ts`. Para overlays, reutilizá `--glass-overlay-surface`,
 `--glass-overlay-sheen`, `--glass-overlay-filter`, `--glass-overlay-text` y
 `--glass-overlay-muted`. Las migas usan `--glass-breadcrumb-surface`, `--glass-breadcrumb-rim`,
@@ -228,7 +228,7 @@ El acceso Search del sidebar usa una cápsula de campo más plana: tokens
 superior/inferior sin sombra exterior elevada ni blur. Conserva 32 px de alto,
 icono, etiqueta, atajo y apertura del buscador; el texto y el atajo usan tinta
 neutra legible. Hover refuerza discretamente el tinte y la presión usa sombra
-interior. El foco mantiene el anillo de la app. En ancho estrecho se oculta el
+interior. El foco de teclado marca el borde inferior interior del control. En ancho estrecho se oculta el
 atajo y la etiqueta conserva truncado; transparencia reducida o contraste alto
 restablecen fondo sólido y borde definido, sin reflejos. El control sigue
 siendo un botón, no un campo editable dentro del sidebar.
@@ -241,13 +241,18 @@ superior activa, con sombra corta; se desplaza y se redimensiona con el ancho
 de la nueva tab. El
 indicador vive en el toolbar; sigue a la tab activa también cuando la tira
 envuelve en varias filas. Las tabs no usan scroll horizontal: si no entran, la
-tira envuelve para que ninguna vista quede fuera del área visible. `More views`
-(botón de puntos del grupo de herramientas) reúne las vistas pendientes
-Recurring y Active Content, y Done fuera de la página Tasks.
+tira envuelve para que ninguna vista quede fuera del área visible. En Home,
+la tira de Tasks coloca Done justo antes de All, con Refresh y New como
+herramientas. En la página Tasks, `More views` reúne Recurring y Active Content.
 El icono de la tab clickeada reproduce el mismo Jelly de un ciclo que el sidebar,
 con un wrapper genérico que conserva su figura. Con movimiento reducido el cambio
 es inmediato y con transparencia reducida el indicador vuelve a una superficie
 sólida.
+
+Las secciones principales usan iconos rellenos en navegación y cabeceras.
+Task usa una hoja con un solo renglón y Notes conserva sus dos renglones.
+Las figuras conservan el relleno durante Jelly. Checklist usa la lista con checks.
+Notes → All comparte el icono de la pestaña Notes.
 
 Las acciones de icono de Tasks, Notes, Projects, Tags, Goals, People y Milestones
 se agrupan en `.glass-tool-group`, una cápsula neutra de 32 px con el borde y
@@ -268,28 +273,35 @@ Las tarjetas de People mantienen foto y datos sobre `--bg` sólido. El marco
 comparte el borde direccional al 35% y reflejo interior al 20%, con radio de
 16 px en galería/pipeline y 12 px en filas compactas. Hover/foco refuerzan
 el marco al 60%/35% y revelan un sheen tenue detrás del contenido, sin blur,
-traslación ni cambios de densidad. El foco de teclado se dibuja fuera de la
-tarjeta para que el recorte de la foto no lo oculte. Se conservan los colores
+traslación ni cambios de densidad. El foco de teclado se distingue por la marca interior del botón. Se conservan los colores
 semánticos de relaciones y la imagen original.
 
 Las relaciones vinculadas usan cápsulas compactas con
 `--glass-content-surface`, `--glass-content-sheen` y `--glass-card-shadow`.
 Icono/nombre y × son botones independientes; el cierre tiene área circular de
-26 px. Los nombres largos pueden envolver y Add conserva jerarquía secundaria,
-con material de campo sólo en hover/foco. El estado bloqueado deshabilita la
-edición, manteniendo acceso a los destinos. Contraste aumentado/transparencia
-reducida eliminan reflejos y sombras en tarjetas y cápsulas.
+26 px. Los grupos de Relations y los campos de vínculos muestran hasta dos
+cápsulas, con elipsis si falta espacio. El botón +N abre un panel de vidrio de hasta 320 px
+de alto, con búsqueda local y scroll en la lista de vínculos. Cada fila separa
+la apertura del destino de la × de 26 px que lo desvincula. Add conserva
+jerarquía secundaria y recibe el foco al cerrar si el contador ya desapareció.
+En Related pages el foco vuelve al primer vínculo visible o a Add tag si el grupo quedó vacío.
+En páginas bloqueadas la × se deshabilita y se puede navegar a los destinos.
+Contraste aumentado y transparencia reducida recuperan las superficies sólidas.
 
 Tag de Note agrupa destinos y edición dentro de un marco de campo de 32 px
 con un destino o vacío, con extremos redondeados y chips internos planos.
-La lista de destinos envuelve por separado; la flecha tiene ancho reservado y
-no salta a otra fila. Los nombres individuales se truncan con tooltip; varias
-etiquetas pueden añadir filas. Type conserva el
-select HTML y su desplegable nativo con cápsula de campo y flecha decorativa
-sin eventos (`appearance: none` normaliza el marco en WebKit); URL permanece como texto de lectura y
-Favorite como checkbox real. El bloqueo conserva el material y opacidad del
+La lista de destinos envuelve por separado y reserva ancho para la flecha. Los
+nombres individuales se truncan con tooltip. Tag de Note y Project de Task
+muestran hasta dos destinos y +N en su campo. El campo Tag vacío es un botón.
+Type usa el mismo menú de propiedades que Status y Priority. Sus opciones llevan
+un icono de categoría de 15 px a la izquierda. La opción activa lleva el
+indicador de selección a la derecha. URL usa la cápsula editable y Favorite el
+checkbox. El bloqueo conserva el material y opacidad del
 marco de Tag/Type; sólo atenúa la tinta de los controles inhabilitados. Los
 destinos Tag siguen legibles porque su apertura continúa habilitada.
+En Relations de Note, Add project y Add person comparten el botón de texto con
+icono de suma. Projects y People usan chips individuales con hasta dos
+vínculos visibles, acción para desvincular y acceso +N.
 La cabecera de Note reúne bloqueo temporal,
 refresco, estado, Save/Retry y menú en una cápsula neutra de esquinas de 18 px,
 con borde al 50% y reflejo al 35%. Mantiene el ajuste de fila en paneles
@@ -309,19 +321,22 @@ Los radios de cápsula usan `999px`, salvo Tag con `16px` para admitir varias fi
 | Selección lateral | Fila 34 px, gap 4 px; tinte sidebar; sin blur | `App.svelte`, `.sidebar-nav-indicator`; un único indicador |
 | Pestaña superior | Alto 32 px; tinte nav, selección neutra | `App.svelte`, `.workspace-tab.active`; +/× sólo elevan en hover/foco |
 | Breadcrumb | Cápsulas independientes, blur 3 px; sombra corta | `PageBreadcrumb.svelte`; barra transparente sobre scroll |
+| Back desde una relación | Cápsula secundaria de 30 px con flecha izquierda debajo de la barra, sobre la portada cuando existe | `WorkspacePane.svelte`, `.glass-secondary`; base opaca sobre la portada para mantener el contraste |
 | Vistas de sección y Collections | Indicador ajusta posición y tamaño, también entre filas; la tira envuelve; sin blur | `sliding-tabs.ts`, `.sliding-tabs-indicator`; no duplicar fondo activo |
-| Herramientas | Grupo 32 px, botones 28 px; Refresh y, en Tasks, More views | `Home*Section.svelte`, `MilestonesPanel.svelte`, `.glass-tool-group` |
+| Herramientas | Grupo 32 px, botones 28 px; Refresh y, en la página Tasks, More views | `Home*Section.svelte`, `MilestonesPanel.svelte`, `.glass-tool-group` |
 | New | Cápsula teñida con texto blanco e ícono `+` de 16 px | `.task-new.primary`; fuera del grupo de herramientas |
 | Search lateral | 32 px, fuente 13 px, gap 8 px, padding horizontal 11 px | `.sidebar-search`, botón que abre Search |
 | Search en popups | Misma geometría/tipografía; input interior 30 px sin padding extra | `SearchDialog.svelte`, `SettingsDialog.svelte`; cierres 24 px |
 | ASCII/Photo | Marco de campo, botones 24 px, indicador nav | `HomePanel.svelte`, acción `slidingTabs`; visible en hover/foco |
 | People | Fondo sólido; radio 16 px galería/pipeline, 12 px lista | `HomePersonSection.svelte`, `.person-card` |
-| Relaciones | Cápsulas que admiten nombres largos; × de 26 px | `WorkspacePane.svelte`, `.relation-chip-wrap`; dos botones separados |
-| Tag/Type de Note | 32 px con un valor/vacío; marco de campo | `NotePageProperties.svelte`; Tag envuelve lista, Type conserva select HTML |
+| Relaciones y propiedades de lista | Hasta dos valores por grupo o campo | `OverflowButton.svelte`; +N abre la lista completa y su acción de retiro |
+| Tag/Type de Note | 32 px con un valor/vacío; marco de campo | `NotePageProperties.svelte`; Tag envuelve lista, Type abre el menú compartido |
 | Cabeceras de detalle | Radio 18 px, gap 4 px, padding 2 px 5 px; sin blur | `WorkspacePane.svelte`, `.note-page-actions`; Refresh, estado, guardado y menú |
 | Save/Retry | Cápsula teñida, mínimo 28 px en cabecera | `.glass-action.primary`; atajo blanco, estado por separado |
 | Menús/pickers | Radio 14 px, material `--glass-overlay-*`, blur local 6 px | `.glass-menu`; PageTools, PeekModeMenu, BlockEditor, IconPicker, RelationPicker |
-| Calendario de Due (Task) | Panel ≤ 292 px, días 30 px; material compartido con blur 6 px | `DueDatePicker.svelte`; tinta en el padre, anclaje debajo/arriba del botón Due |
+| Add icon | Icono y texto en un solo botón; Upload image dentro del popup | `IconPicker.svelte`, imágenes PNG/SVG como `AppIcon` |
+| Status de Task | Cápsula semántica de 32 px, menú anclado de hasta 160 px | `TaskStatusPicker.svelte`; `.glass-menu`, puntos por estado y check en la opción actual |
+| Selector de fechas | Panel ≤ 292 px, días 30 px; material compartido con blur 6 px | `DateField.svelte` y `DatePicker.svelte`; anclaje al campo |
 | Search popup | 780 × 620 px, limitado por viewport; radio 20 px | `.context-search.glass-popup`; vidrio gris, filtro único 6 px, sin velos blancos hijos |
 | Settings | 1000 × 640 px, limitado por viewport; radio 20 px | `.settings-dialog.glass-popup`; material compartido, sidebar/main transparentes |
 | Guardia y Move project | Radio 20 px, mismo material overlay; botones mínimos 36 px | `.glass-popup`, `.glass-secondary`, `.glass-action.primary` |
@@ -444,7 +459,7 @@ después. No introduzcas otra capa blanca densa que vuelva a tapar el fondo.
 | Reposo | Reflejos estáticos; inactivos secundarios | Sin timers ni animación de gradientes |
 | Hover | Tinte/relieve algo más presente; primario algo más oscuro | Sin cambiar alto, padding o posición del control |
 | Presión | `--glass-pressed-shadow` interior | Sin desplazamiento artificial |
-| Foco | Con teclado, anillo exterior con `--focus`; con puntero, sin anillo de foco | La modalidad cambia al usar teclado o puntero; conservar selección, arrastre y foco accesible |
+| Foco | Marca inferior neutra en controles por teclado. El bloque conserva su aspecto al seleccionarse | La modalidad cambia al usar teclado o puntero. Conservar selección, arrastre y foco accesible |
 | Disabled | Tinta atenuada según control; marco de campo conservado | El atributo disabled y la operación siguen protegidos |
 | Note bloqueada | Tag/Type con igual altura/material que al editar | Type y edición deshabilitados; destinos Tag/relaciones aún navegables |
 | Saved | Estado neutro, sin crear una acción Save ficticia | Guardado explícito existente |
@@ -459,9 +474,9 @@ flex con envoltura compartida por texto y flecha: ese patrón produjo el Tag
 innecesariamente alto de la revisión anterior. El bloqueo atenúa sólo la
 edición, no la navegación a una etiqueta.
 
-Type conserva `<select>` HTML con `appearance: none` y flecha decorativa sin
-eventos. Esto normaliza su marco en WebKit y conserva el desplegable nativo.
-Favorite sigue siendo checkbox real; URL sigue siendo texto de lectura.
+Type abre el menú compartido con la opción actual enfocada y visible.
+Favorite sigue siendo checkbox real. URL adopta el material de campo y muestra
+la dirección completa al pasar el cursor.
 En relaciones, nombre y × no se anidan como botones entre sí.
 
 ### Movimiento
@@ -540,9 +555,13 @@ animación perpetua de brillo o renderer para dar sensación de vidrio.
 - Reutilizá los menús y pickers existentes antes de crear otro patrón de
   posición, foco o cierre. Un menú montado recibe vidrio; al cerrarse, el filtro
   desaparece. No filtres el backdrop ni el cuerpo entero de la página.
-- Mantené el foco visible con `--focus` en teclado. No uses solo transparencia o
-  color para señalar selección, destino de arrastre o estado; conservá borde,
-  posición o etiqueta según el control.
+- Mantené el foco de teclado visible con la marca de `--keyboard-focus-ink` en
+  los controles. En el título y el contenido del documento, el cursor de texto
+  indica el foco y el área de escritura queda sin línea inferior. Usá borde,
+  posición o etiqueta, según el control, para señalar selección, destino de
+  arrastre o estado.
+- Al arrastrar un bloque desde los seis puntos, usá una línea de acento en la
+  posición de inserción. El espacio lateral del panel también sirve de destino.
 - Botones primarios usan `--accent` y texto con contraste; botones secundarios
   y superficies de navegación son neutros. No uses el acento como fondo de
   sidebar, Home o diálogos. La acción `New` de las barras de sección usa un
@@ -557,17 +576,24 @@ animación perpetua de brillo o renderer para dar sensación de vidrio.
 - Conservá la jerarquía, densidad y anchos de los componentes existentes.
   Los cambios de apariencia no deben mover el scroll, perder borradores ni
   alterar el orden de teclado.
-- En fechas compactas, dejá 8 px de separación lateral en Task y Project;
-  conservá el selector nativo. En relaciones, alineá cada etiqueta con el
+- En fechas compactas, dejá 8 px de separación lateral y usá el selector compartido.
+  En relaciones, alineá cada etiqueta con el
   texto de la primera acción o destino y dejá que las siguientes líneas envuelvan.
   En grupos de acciones con un campo etiquetado, alineá los botones con el
   control, no con el centro del conjunto de etiqueta y campo.
+- Created y Modified en las listas de Notes usan el mismo formato que Planned y
+  Due en Scheduled, con 5 px entre cada etiqueta y su fecha. Las dos columnas
+  conservan sus posiciones aunque falten vínculos o tipo y pasan juntas debajo
+  en espacio estrecho.
+- Los nombres de personas vinculadas a una Note se muestran en Relations.
+- Code usa un selector compacto al inicio, superficie sólida y texto monoespaciado.
+  El resaltado tiene paletas por tema y el código puede desplazarse dentro del bloque.
 - Los calendarios de cumpleaños y tareas comparten grilla sólida y navegación
   anterior/Today/siguiente agrupada. En ventanas angostas desplazan sólo la
   grilla; los controles y nombres accesibles permanecen disponibles.
-- Los intereses de una persona se presentan como etiquetas individuales con
-  eliminación accesible y un campo corto de alta; las comas forman parte del
-  texto de cada etiqueta y no se usan como separador implícito.
+- Interests y Relations de Person presentan hasta dos etiquetas, un campo
+  corto de alta y +N para buscar o quitar valores. Las comas forman parte del
+  texto de cada interés y permiten agregar varias etiquetas en Relations.
 - Los textos propios de la interfaz, incluidos errores del núcleo, etiquetas accesibles y metadatos generados, se escriben en inglés, según
   `docs/plan-noteka.md`. La documentación y los artefactos OpenSpec van en
   español con sus headings estructurales en inglés.
@@ -576,8 +602,7 @@ animación perpetua de brillo o renderer para dar sensación de vidrio.
   bloque `.task-capture` reservan además `padding-top: 44px` para que la fila de
   vistas mantenga la alineación compartida, incluida People y Tags sin capturas
   superiores duplicadas. No agregues márgenes
-  verticales por sección; la subsección Projects y Milestones usan el ritmo, sin
-  la reserva de 44px.
+  verticales por sección. Milestones usa el mismo ritmo sin la reserva de 44px.
 - En Home, todas las barras de vistas comparten el espaciado de Tags:
   `padding: 10px 0 8px`, `margin: 0 0 5px` y `gap: 8px`. La fila de vistas
   queda 10px debajo de la tarjeta de sección y el contenido empieza 13px
@@ -589,31 +614,53 @@ animación perpetua de brillo o renderer para dar sensación de vidrio.
   discretas con el mismo icono de 16 px.
 - Las tareas de las listas de Home, Tasks y el detalle de Project usan un checkbox real
   (`role="checkbox"`, `aria-checked`) separado del botón que abre la tarea. El
-  pendiente es un cuadrado vacío con borde neutro y el completado un check verde;
-  la diferencia no depende solo del color. El toggle actualiza `state` mediante
+  pendiente es un cuadrado vacío con borde neutro. Doing y Done comparten el
+  tinte de la acción primaria y se distinguen por el guion y el check blancos.
+  El toggle actualiza `state` mediante
   `entity.update`, refresca la vista y se deshabilita mientras hay una operación
   en curso. No anides el checkbox dentro del botón de apertura.
 - En listas agrupadas por proyecto, la fila no repite el chip del proyecto que
   ya identifica la cabecera del grupo; conservá estado y fecha en un eje estable.
-- Las cabeceras de grupo no anidan controles: `<summary>` alterna el grupo y un
-  botón `Open` separado (icono ↗ de 28 px, al extremo derecho) abre el proyecto,
-  la etiqueta o la persona relacionada.
+- Today muestra Planned y Due con texto visible junto a cada fecha disponible, en
+  columnas de metadata. En ventanas angostas las fechas pasan debajo del título.
+- Today marca las tareas High con una llama pequeña de rojo cálido después del título, con el
+  inicio de los títulos alineado entre prioridades. El botón de la tarea incluye
+  High priority como descripción accesible. El menú Priority muestra la misma
+  llama en la opción High.
+- En los grupos de tareas de Tasks y Home, la flecha de 16 px en un botón de
+  28 px alterna el grupo. El nombre y el icono del proyecto abren su detalle.
+  En las demás agrupaciones, `<summary>` alterna el grupo y el botón `Open`
+  (↗, 28 px) del extremo derecho abre el destino relacionado.
 - Las etiquetas de atajo se generan con `src/lib/shortcuts.ts` (`⌘` en macOS,
   `Ctrl` en Windows); no hardcodees el modificador en el markup.
-- Un disparador de popover lo cierra al activarse de nuevo: relaciones (chevron
-  y Add tag/person), Due, icono y menús. El foco queda en el disparador.
+- Un disparador de popover lo cierra al activarse de nuevo. Aplica a relaciones
+  (chevron y Add tag/person), Status, Due, icono y menús. El foco queda en el disparador.
+- Backlinks usa una cápsula neutra arriba del título y el popup de relaciones
+  para mostrar cada página de origen con su icono, título y sección. El popup
+  ajusta su ancho al panel de detalle.
+- Status y Priority de Task y Type de Note abren el menú con foco en la opción actual. Las
+  flechas y Home/End recorren las opciones. Enter, Space o un clic eligen el
+  valor para el borrador y devuelven el foco al campo. Escape devuelve el foco
+  al campo. Clic exterior y Tab permiten continuar en el control de destino.
+- Planned y Due del detalle de Task comparten el calendario y la cápsula de
+  campo. Planned usa el icono de semana. Ambas fechas se pueden
+  elegir o limpiar con teclado y quedan en el borrador hasta guardar.
+- Status, Project, Due, Priority y Planned forman una cuadrícula que ajusta las
+  columnas al ancho disponible. Page info usa la superficie del menú de tres
+  puntos y contiene los metadatos técnicos de la tarea.
 - Las filas de listas (`.home-item`) pintan un único fondo `--hover` en todo su
   ancho, incluida la columna del checkbox y la meta. El botón de apertura, el
   checkbox y las referencias internas no agregan un segundo fondo al pasar el
   cursor; el hover no cambia alto, padding ni posición. Aplica a Home y a las
   páginas de sección que reutilizan la fila.
-- El campo Due del detalle de Task abre un calendario propio sobre `.glass-menu`
+- Los campos de fecha abren un calendario compartido sobre `.glass-menu`
   (`--glass-overlay-surface`, `--glass-overlay-sheen`, borde/reflejos compartidos y
   `--glass-blur`); no usa el popup nativo del WebView. Mide como máximo 292 px,
   se ancla debajo del campo (arriba si no cabe), se limita al viewport y se
   reposiciona con scroll y resize. La grilla va de lunes a domingo con días de
-  30 px (36 px con puntero grueso); la selección usa `--accent`/`--accent-text`
-  y hoy sin seleccionar se marca con contorno de acento y tinta legible. Teclado: flechas, Home/End,
+  30 px (36 px con puntero grueso). El día seleccionado y el día con foco visible
+  usan texto blanco sobre `--glass-action-tint`. El foco de teclado subraya el número y hoy
+  conserva su borde de acento. Teclado: flechas, Home/End,
   PageUp/PageDown, Enter y Escape; el foco vuelve al campo. Abre con un
   morph de 400 ms desde el rectángulo real del campo, con expansión y
   asentamiento elástico. Sólo `.date-picker-material.glass-menu` se deforma:
@@ -626,16 +673,24 @@ animación perpetua de brillo o renderer para dar sensación de vidrio.
   El material mantiene un único blur local y el sheen es breve.
   Ver [investigación y evidencia](verification-due-liquid-morph.md). Con movimiento reducido no hay
   animación de entrada, cierre, sheen ni de mes; con transparencia reducida o
-  contraste alto el panel vuelve a `--surface` sólido sin blur y sin sheen. El campo Due es un
-  botón que muestra la fecha corta (`Nov 7, 2026`) o `Empty`, sin `input[type=date]`:
-  el picker nativo no puede abrirse. Reutiliza la receta de campo compacto
-  (`--glass-field-*`, radio 16 px) con el icono de calendario a la derecha, conserva
-  cursor pointer y el foco vuelve al botón al elegir con Enter o Escape.
-- El Board de tareas del detalle de Project usa columnas con tinte semántico
-  To Do/Doing/Done y tarjetas sólidas. El selector de estado de cada tarjeta es la
-  alternativa de teclado al arrastre; ambos escriben el mismo `state` con CAS.
-  El orden dentro de la columna es determinista y no se presenta como orden
-  manual persistido. Calendar, comentarios y filtros no se simulan si no existen.
+  contraste alto el panel vuelve a `--surface` sólido sin blur y sin sheen.
+  El botón muestra la fecha corta (`Nov 7, 2026`) o `Empty` con los tokens de
+  campo compacto (`--glass-field-*`, radio 16 px). Los campos de Project, Goal,
+  Milestone y Person permiten escribir una fecha ISO y confirmarla con Apply.
+  El foco vuelve al botón al elegir con Enter o Escape.
+- Los Boards de Projects, del detalle de Project y de Sub-Tasks comparten
+  columnas tintadas, tarjetas sólidas, vista previa de tarjeta completa y el
+  indicador de posición. En el detalle de Project, Move se abre con clic
+  secundario o Shift+F10. En Sub-Tasks esos gestos abren un menú compacto con
+  Delete y Alt+Enter abre Move. Toda la tarjeta permite arrastrar.
+- El checkbox de una tarea Doing muestra un guion blanco centrado sobre el
+  tinte de la acción primaria y expone el estado mixto a lectores de pantalla.
+- Sub-Tasks es un bloque del documento y usa el control de seis puntos del
+  editor para moverlo o borrarlo. Borrar el bloque conserva las tareas vinculadas.
+  Los movimientos entre tarjetas guardan el estado y la posición.
+- Los botones de creación de Sub-Tasks explican al pasar el puntero cuándo
+  corresponde guardar la tarea padre. El tooltip se abre sobre el tablero o el
+  calendario, fuera del recorte de la zona desplazable.
 
 ## Temas, accesibilidad y rendimiento
 
@@ -669,6 +724,12 @@ documento oculto, pestaña inactiva, portada fuera de vista); un popup que deja 
 portada visible sigue sin pausarla.
 
 Side peek conserva su deslizamiento de 260 ms, anchos y protección de borradores.
+Su botón de cierre usa un chevron hacia la derecha. Center peek y Full page
+usan una X para cerrar el detalle y volver al origen.
+Center peek conserva la misma capa de atenuación cuando el puntero entra o sale
+del panel. Al cerrar, el panel y su capa pierden opacidad juntos durante la
+salida de 200 ms, mientras la vista de origen sigue visible. Si el punto de
+retorno es mayor que el panel, el material se retrae alrededor del centro.
 Animá su `transform`, no `right`, y volvé a `none` al terminar para conservar el
 posicionamiento de menús fijos respecto del viewport. Durante transiciones de ancho o resize continuo,
 la portada sigue dibujando con su buffer existente y actualiza buffers/cachés

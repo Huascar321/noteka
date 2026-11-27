@@ -20,9 +20,12 @@
     { id: 'notes_voice', label: 'Voice', icon: 'mic' },
     { id: 'notes_diary', label: 'Journal', icon: 'pen' },
     { id: 'notes_meetings', label: 'Meetings', icon: 'users' },
-    { id: 'notes_all', label: 'All', icon: 'asterisk' },
+    { id: 'notes_all', label: 'All', icon: 'file-text' },
   ];
   const page = $derived(readState?.page);
+  const noteDateFormat = $derived(new Intl.DateTimeFormat('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: page?.timezone ?? 'UTC',
+  }));
   function create() {
     const type = ({ notes_clips: 'web_clip', notes_voice: 'voice', notes_diary: 'journal', notes_meetings: 'meeting' } as Record<string, string>)[readState?.view ?? ''];
     return oncreate({ ...(type ? { note_type: type } : {}), ...(readState?.view === 'notes_favorites' ? { favorite: true } : {}) });
@@ -47,7 +50,7 @@
   <HomeReadStatus state={readState} />
   {#if page}
     {#if page.unavailable_count}<p class="home-unavailable">{page.unavailable_count} notes with uninterpretable metadata for this view.</p>{/if}
-    <div class="home-rows note-rows">{#each page.items as row (row.entity.id)}<HomeRow item={row} {onopen} noteStyle />{/each}{#if !page.items.length}<p class="home-empty">No Notes in this view.</p>{/if}</div>
+    <div class="home-rows note-rows">{#each page.items as row (row.entity.id)}<HomeRow item={row} {onopen} {noteDateFormat} />{/each}{#if !page.items.length}<p class="home-empty">No Notes in this view.</p>{/if}</div>
     <button class="home-new task-add-row" onclick={() => void create()}><AppIcon name="plus" size={16} />New page</button>
     {#if page.next_cursor}<footer class="section-row-footer note-row-footer"><button class="section-row-action note-load-more" disabled={readState?.busy || readState?.stale} onclick={() => void onnext()}><AppIcon name="chevron-down" size={14} />Load more</button></footer>{/if}
   {/if}

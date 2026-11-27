@@ -41,9 +41,10 @@ descargan fotos al abrir el detalle. Icono y título conservan sus controles.
 
 View details contiene empresa, etiquetas de relación, cumpleaños, próximo/último
 check-in, pipeline, título profesional, ubicación, teléfono, correo, perfiles,
-sitio e intereses. Los intereses se administran individualmente; una coma dentro
-de un interés no lo divide. Procedencia y campos desconocidos se conservan. Los
-valores de Notion no se importan ni se abren enlaces automáticamente.
+sitio e intereses. **Interests** y las etiquetas de **Relations** tienen una
+vista de hasta dos valores y **+N** para consultar o quitar valores del borrador.
+Las comas se conservan dentro de un interés. Procedencia y campos desconocidos
+se conservan. Los valores de Notion no se importan ni se abren enlaces automáticamente.
 
 Notes, Projects y Tasks presentan los originales del contexto local. New note
 y New task conservan captura vinculada y sus guardias. Los proyectos abren su
@@ -54,6 +55,10 @@ Las secciones conservan el cursor común, orden y deduplicación por ID. Durante
 una página parcial expresan que la ausencia se refiere a lo cargado; un error
 permite reintentar. Las relaciones tipadas/contextuales restantes permanecen
 en cabecera. Los datos locales pueden contener menos relaciones que Notion.
+
+En **Relations**, Tags y Related pages muestran hasta dos vínculos cada uno.
+**+N** abre la lista completa con búsqueda. Hacé clic en un nombre para abrir
+su página o en la **×** de la fila para desvincularla.
 
 Person sigue sin documento/editor de cuerpo. Quick Notes, Gift Ideas y las
 vistas remotas de reuniones/notas heredadas de proyectos no se implementan por

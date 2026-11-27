@@ -6,8 +6,8 @@
   import { ReadQueue } from './embedded-reads';
   import type { HomePage, HomeView, HomeGroup, EntityKind, ContextLink } from './contracts.generated';
 
-  let { workspace, active = true, blocked = false, error = '', onopen, oncreate }: {
-    workspace: string; active?: boolean; blocked?: boolean; error?: string;
+  let { workspace, initialView, active = true, blocked = false, error = '', onopen, oncreate }: {
+    workspace: string; initialView?: HomeView; active?: boolean; blocked?: boolean; error?: string;
     onopen: (id: string) => Promise<void>;
     oncreate: (kind: EntityKind, context?: ContextLink, seed?: Record<string, unknown>) => Promise<void>;
   } = $props();
@@ -16,7 +16,7 @@
   const queue = new ReadQueue(2);
   let reader: HomeReader | undefined;
   onMount(() => {
-    reader = new HomeReader('projects_active', queue, (query, signal) => operate<HomePage>({ operation: 'home.query', input: query }, workspace, { signal }), state => readState = state, 100, true);
+    reader = new HomeReader(initialView ?? 'projects_active', queue, (query, signal) => operate<HomePage>({ operation: 'home.query', input: query }, workspace, { signal }), state => readState = state, 100, true);
     void reader.load();
     window.addEventListener('keydown', refreshKeydown, true);
     return () => { reader?.dispose(); window.removeEventListener('keydown', refreshKeydown, true); };
@@ -53,6 +53,6 @@
 <main class="tasks-page projects-page" aria-label="Projects page" aria-keyshortcuts="Meta+R Control+R F5" bind:this={root}>
   <div class="tasks-page-content projects-page-content">
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <HomeProjectSection pageMode standalone {workspace} {active} {readState} onview={(view) => load(view)} onnext={() => load(undefined, true)} onretry={() => load(undefined, false, true)} {onopen} oncreate={(seed) => oncreate('project', undefined, seed)} ongroupcreate={createIn} onnavigate={refreshPanel} onmoved={refreshPanel} />
+    <HomeProjectSection standalone {workspace} {active} {readState} onview={(view) => load(view)} onnext={() => load(undefined, true)} onretry={() => load(undefined, false, true)} {onopen} oncreate={(seed) => oncreate('project', undefined, seed)} ongroupcreate={createIn} onnavigate={refreshPanel} onmoved={refreshPanel} />
   </div>
 </main>

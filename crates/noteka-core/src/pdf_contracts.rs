@@ -505,7 +505,7 @@ mod tests {
     fn v8_schemas_and_root_references_stay_unchanged() {
         // Fingerprints independientes capturados del CLI antes de añadir DTOs PDF (13/10/2026).
         let mut c = crate::describe();
-        crate::xlsx_search_tests::legacy_home_query(&mut c);
+        crate::xlsx_search_tests::legacy_catalog_shapes(&mut c);
         for (key, hash) in [
             (
                 "inputs",
@@ -660,6 +660,7 @@ mod tests {
         props.remove("external_resource");
         props.remove("external_resources");
         props.remove("external_resource_result");
+        assert!(props.remove("backlinks").is_some());
         for name in [
             "embedding_index",
             "embedding_status",
@@ -706,6 +707,7 @@ mod tests {
                     && v != "external_resource"
                     && v != "external_resources"
                     && v != "external_resource_result"
+                    && v != "backlinks"
             });
         assert_eq!(
             fingerprint(&schema["required"]),

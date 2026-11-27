@@ -12,7 +12,8 @@ const hit = (id,block_id) => ({entity_id:id,title:id,kind:'note',block_id,revisi
 test('seven ordered primary routes; secondary commands remain discoverable', () => {
   assert.deepEqual(PRIMARY_SECTIONS.map(s=>s.label),['Home','Tasks','Notes','Projects','Tags','Goals','People']);
   assert.equal(matchingSections('archivo')[0].id,'archive');
-  assert.equal(matchingSections('mi dia')[0].id,'my_day');
+  assert.deepEqual(matchingSections('My Day'),[]);
+  assert.deepEqual(matchingSections('mi dia'),[]);
   assert.equal(matchingSections('colecciones')[0].id,'collections');
 });
 test('search deduplicates sources, preserves cursor and uses actual filters', async () => {

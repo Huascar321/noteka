@@ -6,8 +6,8 @@
   import { HomeReader, type HomeReadState } from './home-reads';
   import { ReadQueue } from './embedded-reads';
   import type { HomePage, HomeView, EntityKind, ContextLink } from './contracts.generated';
-  let { workspace, active = true, blocked = false, error = '', onopen, oncreate, onsection }: {
-    workspace: string; active?: boolean; blocked?: boolean; error?: string;
+  let { workspace, initialView, active = true, blocked = false, error = '', onopen, oncreate, onsection }: {
+    workspace: string; initialView?: HomeView; active?: boolean; blocked?: boolean; error?: string;
     onopen: (id: string) => Promise<void>;
     oncreate: (kind: EntityKind, context?: ContextLink, seed?: Record<string, unknown>) => Promise<void>;
     onsection: (kind: 'task' | 'note' | 'project' | 'tag') => Promise<void>;
@@ -18,7 +18,7 @@
   const queue = new ReadQueue(2);
   let reader: HomeReader | undefined;
   onMount(() => {
-    reader = new HomeReader('goals_activity', queue, (query, signal) => operate<HomePage>({ operation: 'home.query', input: query }, workspace, { signal }), state => readState = state, 10, true);
+    reader = new HomeReader(initialView ?? 'goals_activity', queue, (query, signal) => operate<HomePage>({ operation: 'home.query', input: query }, workspace, { signal }), state => readState = state, 10, true);
     void reader.load(); window.addEventListener('keydown', refreshKeydown, true);
     return () => { reader?.dispose(); window.removeEventListener('keydown', refreshKeydown, true); };
   });

@@ -8,3 +8,8 @@ El escritorio SHALL presentar en All las tareas pendientes interpretables y en D
 
 - **WHEN** una tarea pendiente se completa y se actualiza la vista All
 - **THEN** deja de figurar en All y queda disponible en Done
+
+#### Scenario: Acceso directo a Done en Home
+
+- **WHEN** se abre la sección Tasks de Home
+- **THEN** Done figura inmediatamente antes de All y las acciones visibles son Refresh y New. Recurring y Active Content quedan fuera de esa sección

@@ -18,6 +18,7 @@
   import PersonPhoto from './PersonPhoto.svelte';
   import PersonContents from './PersonContents.svelte';
   import PageTools from './PageTools.svelte';
+  import PageBacklinks from './PageBacklinks.svelte';
   import { shortcutLabel } from './shortcuts';
   import DatabasePanel from './DatabasePanel.svelte';
   import HomePanel from './HomePanel.svelte';
@@ -34,30 +35,35 @@
   import AppIcon from './AppIcon.svelte';
   import IconPicker from './IconPicker.svelte';
   import RelationPicker from './RelationPicker.svelte';
+  import OverflowButton, { previewLimit } from './OverflowButton.svelte';
   import { entityIcon, entityIconColor } from './entity-appearance';
   import { importedPresentation, composeImportedBody, propertyStyle, type ImportedPresentation } from './imported-properties';
-  import { sectionInfo, entitySection, newPageLabel, type Section, type NavigationTarget, type PaneState } from './navigation';
+  import { sectionInfo, entitySection, newPageLabel, type Section, type NavigationTarget, type PaneState, type RelationOrigin } from './navigation';
   import AttachmentSearchPanel from './AttachmentSearchPanel.svelte';
   import AttachmentPreparationPanel from './AttachmentPreparationPanel.svelte';
   import AttachmentGenerationPanel from './AttachmentGenerationPanel.svelte';
   import GroupedSearchPanel from './GroupedSearchPanel.svelte';
   import { pendingJson } from './editor-adapter';
-  import type { Entity, EntityKind, WorkspaceInfo, Document, Contract, Relation, ContextLink, WorkflowView, SearchHit, ExternalResource, HomeSummary } from './contracts.generated';
+  import type { Entity, EntityKind, WorkspaceInfo, Document, Contract, Relation, RelationKind, ContextLink, WorkflowView, SearchHit, ExternalResource, HomeSummary, HomeView } from './contracts.generated';
   type PageEntity = Contract['entities'];
   type PageRelation = Contract['relations'];
 
   type Draft = { kind: EntityKind; title: string; payload: Record<string, unknown>; document?: Document; context?: ContextLink };
   type Status = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict';
   type Guard = { action: () => Promise<void>; resolve: (allowed: boolean) => void };
-  let { workspace, paneId, active, visible = active, sessionActive = active, blocked = false, initialTarget, onstate, onrequestdetail, onnavigatesection, peekMode = 'full', defaultPeekMode = 'side', peekPreferenceError = '', onpresent, ondefaultpeek, onclosepeek }: {
+  let { workspace, paneId, active, visible = active, sessionActive = active, blocked = false, initialTarget, onstate, onrequestdetail, onreturnrelation, onnavigatesection, onmastersection, peekMode = 'full', defaultPeekMode = 'side', peekPreferenceError = '', onpresent, ondefaultpeek, onclosepeek, onTaskScheduleChanged }: {
     workspace: WorkspaceInfo; paneId: string; active: boolean; blocked?: boolean;
     visible?: boolean; sessionActive?: boolean; peekMode?: PeekPresentation; defaultPeekMode?: PeekMode; peekPreferenceError?: string;
     onrequestdetail?: (target: NavigationTarget) => Promise<void>;
+    onreturnrelation: (origin: RelationOrigin) => Promise<boolean>;
     onnavigatesection?: (section: Section) => Promise<void>;
+    onmastersection: (section: Section, initialView?: HomeView) => Promise<void>;
     onpresent?: (mode: PeekMode) => void; ondefaultpeek?: (mode: PeekMode) => void; onclosepeek?: () => void;
+    onTaskScheduleChanged?: () => void;
     initialTarget: NavigationTarget; onstate: (id: string, state: PaneState) => void;
   } = $props();
   let section = $state<Section>(untrack(() => initialTarget.type === 'section' ? initialTarget.section : initialTarget.kind));
+  let sectionInitialView = $state<HomeView>();
   let viewMode = $state<'overview' | 'detail'>(untrack(() => initialTarget.type !== 'section' ? 'detail' : 'overview'));
   let ready = $state(false);
   let disposed = false;
@@ -78,12 +84,14 @@
   let listStale = $state(false);
   let listNotice = $state('');
   let working = $state(false);
+  let iconUploading = $state(false);
   let remoteRevision = $state<number | null>(null);
   let relationships = $state<{ relation: Relation; other: Entity }[]>([]);
   let relationReadGeneration = 0;
   let relationReadController: AbortController | undefined;
   let dashboardReadController: AbortController | undefined;
   let detailRefreshController: AbortController | undefined;
+  let backlinksRefreshVersion = $state(0);
   let selectionGeneration = 0;
   let externalReadGeneration = 0;
   let externalReadController: AbortController | undefined;
@@ -97,6 +105,7 @@
   let recovery = $state('');
   let titleInput = $state<HTMLInputElement | HTMLTextAreaElement>();
   let editorRoot = $state<HTMLElement>();
+  let relationOrigin = $state<RelationOrigin>();
   let editorEpoch = $state(0);
   let editorInitial: Document | null = $state(null);
   let goalOverviewInitial: Document | null = $state(null);
@@ -108,7 +117,7 @@
   let goalMarkerId = '';
   let goalInvalidSections: Record<string, string> = {};
   let goalJournalEditor = $state<{ appendGoalLog: (date: string) => void }>();
-  let bodyEditor = $state<{ focusStart: () => void }>();
+  let bodyEditor = $state<{ focusStart: () => void; addSubtasks: () => void }>();
   let importInfo = $state<ImportedPresentation | null>(null);
   let detailsOpen = $state(false);
   let utilityPanel = $state<string | null>(null);
@@ -147,10 +156,13 @@
   let goalSummaryBusy = $state(false);
   let goalSummaryError = $state('');
   let goalSummaryGeneration = 0;
-  type RelationTarget = { kind: 'project' | 'tag' | 'person'; anchor: HTMLElement; sourceId: string };
+  type RelationGroupKind = RelationKind | 'related-pages';
+  type RelationTarget = { kind: RelationGroupKind; anchor: () => HTMLElement; sourceId: string; mode: 'edit' | 'browse'; property: boolean; links: () => typeof relationships };
   let relationPicker = $state<RelationTarget | null>(null);
   let relationSurface = $state<RelationTarget | null>(null);
   let relationError = $state('');
+  let draftTaskProject = $state<Entity | null>(null);
+  let draftNoteLinks = $state<{ kind: RelationKind; id: string; entity?: Entity }[]>([]);
   let searchQuery = $state('');
   let searchScope = $state<'notes' | 'attachments' | 'combined'>('notes');
   let groupedPanel = $state<{ refreshPanel: () => Promise<void> }>();
@@ -162,18 +174,18 @@
   let searchMessage = $state('');
   let sourceLocator = $state('');
   let sourceBlock = $state<string | undefined>();
-  const createKind = $derived(['note', 'task', 'project', 'tag', 'person'].includes(section) ? section as EntityKind : section === 'areas' || section === 'resources' ? 'tag' : section === 'my_day' || section === 'pending' || section === 'overdue' ? 'task' : section === 'active_projects' ? 'project' : 'note');
+  const createKind = $derived(['note', 'task', 'project', 'tag', 'person'].includes(section) ? section as EntityKind : section === 'areas' || section === 'resources' ? 'tag' : section === 'pending' || section === 'overdue' ? 'task' : section === 'active_projects' ? 'project' : 'note');
   const createLabel: Record<EntityKind, string> = { note: "New note", task: "New task", project: "New project", tag: "New tag", person: "New person" };
   function sectionIcon() { return sectionInfo(section).icon; }
-  function chooseIcon(value: { icon: string; color: string | null }) {
+  function chooseIcon(value: { icon: string | null; color: string | null }) {
     if (!draft || noteReadOnly) return;
-    if (value.icon) draft.payload.icon = value.icon;
-    if (value.color) draft.payload.icon_color = value.color; else delete draft.payload.icon_color;
+    draft.payload.icon = value.icon;
+    draft.payload.icon_color = value.color;
     edited();
   }
   let collectionPending = $state(false);
-  let homePanel = $state<{ refreshPanel: () => Promise<void> }>();
-  let tasksPage = $state<{ refreshPanel: () => Promise<void> }>();
+  let homePanel = $state<ReturnType<typeof HomePanel>>();
+  let tasksPage = $state<ReturnType<typeof TasksPage>>();
   let notesPage = $state<{ refreshPanel: () => Promise<void> }>();
   let projectsPage = $state<{ refreshPanel: () => Promise<void> }>();
   let tagsPage = $state<{ refreshPanel: () => Promise<void> }>();
@@ -183,18 +195,46 @@
   let databasePanel = $state<{ savePending: () => Promise<boolean>; discardPending: () => void; refreshPanel: () => Promise<void> }>();
   const dirty = $derived((draft !== null && status !== 'saved') || collectionPending);
   const currentLabel = $derived(sectionInfo(section).label);
-  const taskProjects = $derived(relationships.filter(item => item.relation.kind === 'project' && item.other.kind === 'project').map(item => item.other));
-  const noteTags = $derived(relationships.filter(item => item.relation.kind === 'tag' && item.other.kind === 'tag').map(item => item.other));
+  const taskProjectLinks = $derived(relationships.filter(item => item.relation.kind === 'project' && item.other.kind === 'project'));
+  const noteTagLinks = $derived(relationships.filter(item => item.relation.kind === 'tag' && item.other.kind === 'tag'));
+  const taskProjects = $derived(!selected && draftTaskProject ? [draftTaskProject] : taskProjectLinks.map(item => item.other));
+  function pendingNoteLinks(kind: RelationKind) {
+    return draftNoteLinks.filter(item => item.kind === kind);
+  }
+  function pendingNoteEntities(kind: RelationKind) {
+    return pendingNoteLinks(kind).flatMap(item => item.entity ? [item.entity] : []);
+  }
+  const noteTags = $derived(!selected && plainNotePage ? pendingNoteEntities('tag') : noteTagLinks.map(item => item.other));
   const noteSourceUrl = $derived(importInfo?.properties.find(property => property.name === 'URL')?.value ?? '');
   const pageKind = $derived(draft?.kind ?? selected?.kind);
+  const hasSubtaskBlock = $derived(draft?.kind === 'task' && !!draft.document?.blocks.some(block => block.type === 'subtasks'));
   const outlineNote = $derived.by(() => { const payload = (draft?.payload ?? selected?.payload ?? {}) as Record<string, unknown>; return pageKind === 'note' && !payload.goal && !payload.milestone; });
   const projectDetail = $derived(pageKind === 'project');
   const tagDetail = $derived(pageKind === 'tag');
   const goalDetail = $derived(draft?.kind === 'note' && !!draft.payload.goal);
+  const relationKinds = $derived.by((): RelationKind[] => {
+    if (!selected && plainNotePage) return ['project', 'person'];
+    switch (selected?.kind) {
+      case 'note': return plainNotePage || goalDetail ? ['project', 'person'] : ['project', 'tag', 'person'];
+      case 'task':
+      case 'project': return ['tag', 'person'];
+      case 'tag': return ['person'];
+      case 'person': return ['tag'];
+      default: return [];
+    }
+  });
+  const visibleRelations = $derived(relationships.filter(item =>
+    !((plainNotePage || goalDetail) && item.relation.kind === 'tag' && item.other.kind === 'tag') &&
+    !(selected?.kind === 'task' && item.relation.kind === 'project' && item.other.kind === 'project')));
+  const relatedPages = $derived(visibleRelations.filter(item => !relationKinds.some(kind => kind === item.other.kind)));
   const personDetail = $derived(pageKind === 'person');
   const personPayload = $derived((draft?.payload ?? selected?.payload ?? {}) as Record<string, unknown>);
   const goalProjects = $derived(relationships.filter(item => item.other.kind === 'project').map(item => item.other));
+  const revisionLabel = $derived(selected
+    ? `Revision ${selected.revision} · ${new Date(selected.updated_at).toLocaleString('en-US', { timeZone: workspace.timezone })} · ${workspace.timezone} · Local${selected.archived_at ? ' · Archived' : ''}`
+    : '');
   const toolGroups = $derived([
+    ...(selected?.kind === 'task' || (selected && plainNotePage && !importInfo) ? [{ id: 'page-info', label: 'Page info', icon: 'clock', available: true, width: 420 }] : []),
     ...(pageKind === 'note' || pageKind === 'task' || selected?.document ? [{ id: 'export', label: "Export", icon: 'arrow-up', available: !!selected?.document && !dirty, reason: dirty ? "Save changes to export" : "Requires saved content" }] : []),
     { id: 'resources', label: "External resources", icon: 'globe', available: !!selected, reason: "Save the page to link resources" },
     ...(pageKind === 'note' ? [{ id: 'attachments', label: "Attachments", icon: 'folder', available: true }] : []),
@@ -220,7 +260,7 @@
       section, title: draft ? (draft.title || newPageLabel(draft.kind,draft.payload)) : selected?.title || currentLabel,
       icon: draft ? entityIcon(draft.kind, draft.title, draft.payload) : selected ? entityIcon(selected.kind, selected.title, selected.payload) : sectionIcon(),
       color: entityIconColor(draft?.payload ?? selected?.payload), dirty,
-      busy: working || externalBusy || externalPreviewBusy || status === 'saving', guarded: guard !== null,
+      busy: working || iconUploading || externalBusy || externalPreviewBusy || status === 'saving', guarded: guard !== null,
     };
     untrack(() => onstate(paneId, state));
   });
@@ -235,7 +275,7 @@
   });
   function report(e: unknown) { return e instanceof Error ? e.message : "The operation could not be completed."; }
   async function guarded(action: () => Promise<void>): Promise<boolean> {
-    if (disposed || working || externalBusy || status === 'saving' || guard) return false;
+    if (disposed || working || iconUploading || externalBusy || status === 'saving' || guard) return false;
     if (dirty) return new Promise(resolve => { guard = { action, resolve }; });
     await action(); return true;
   }
@@ -258,7 +298,7 @@
     externalReadController?.abort(); externalReadGeneration++; selectionGeneration++;
     temporaryUnlockFor = null;
     relationReadGeneration++;
-    relationPicker = null; relationError = '';
+    relationPicker = null; relationOrigin = undefined; relationError = ''; draftTaskProject = null; draftNoteLinks = [];
     importInfo = null; detailsOpen = false; utilityPanel = null;
     tagSummaryGeneration++; tagSummary = null; tagSummaryBusy = false; tagSummaryError = '';
     goalSummaryGeneration++; goalSummary = null; goalSummaryBusy = false; goalSummaryError = '';
@@ -286,17 +326,63 @@
     if (noteReadOnly) return;
     if ((draft?.kind === 'task' || plainNotePage) && !event.metaKey && !event.ctrlKey && !event.altKey) void tick().then(() => bodyEditor?.focusStart());
   }
-  function openPageRelations(kind: 'project' | 'tag' | 'person', anchor: HTMLElement) {
-    if (relationPicker?.kind === kind && relationPicker.anchor === anchor) {
+  function openPageRelations(kind: RelationGroupKind, anchor: HTMLElement, mode: RelationTarget['mode'] = 'edit', links?: () => typeof relationships) {
+    if (relationPicker?.kind === kind && relationPicker.mode === mode && relationPicker.anchor() === anchor) {
       relationPicker = null;
       void tick().then(() => { if (anchor.isConnected) anchor.focus(); });
       return;
     }
-    if (noteReadOnly || !selected || working || status === 'saving') return;
+    const choosingDraftProject = !selected && draft?.kind === 'task' && kind === 'project' && mode === 'edit';
+    const choosingDraftNoteLinks = !selected && plainNotePage && kind !== 'related-pages';
+    if ((!selected && !choosingDraftProject && !choosingDraftNoteLinks) || working || status === 'saving' || (mode === 'edit' && noteReadOnly)) return;
     relationError = '';
-    const target = { kind, anchor, sourceId: selected.id };
+    const field = anchor.closest('[data-relation-property]');
+    const actions = mode === 'browse' ? field ?? anchor.parentElement : null;
+    const section = kind === 'related-pages' ? anchor.closest('.page-relations') : null;
+    const target = {
+      kind, sourceId: selected?.id ?? '', mode, property: !!field,
+      links: links ?? (() => kind === 'related-pages' ? relatedPages : mode === 'browse' ? visibleRelations : relationships),
+      anchor: () => {
+        const group = section?.querySelector('[data-relation-group="related-pages"]');
+        const controls = group ?? actions;
+        const action = controls?.isConnected ? controls.querySelector<HTMLElement>('.relation-more') ?? controls.querySelector<HTMLElement>('.relation-add, [data-relation-edit]') : null;
+        return action ?? field?.querySelector<HTMLElement>('[data-relation-edit]') ?? group?.querySelector<HTMLElement>('.relation-chip') ?? section?.querySelector<HTMLElement>('.relation-add') ?? anchor;
+      },
+    };
     relationSurface = target;
     relationPicker = target;
+  }
+  function browseOpen(kind: RelationGroupKind, property = false) {
+    return relationPicker?.kind === kind && relationPicker.mode === 'browse' && relationPicker.property === property;
+  }
+  function selectDraftProject(project: Entity | null) {
+    if (selected || draft?.kind !== 'task' || status === 'saving') return;
+    draftTaskProject = project;
+    draft.context = project ? { kind: 'project', target_id: project.id } : undefined;
+    edited();
+  }
+  function toggleDraftNoteLink(kind: RelationKind, entity: Entity) {
+    if (selected || !plainNotePage || status === 'saving') return;
+    draftNoteLinks = pendingNoteLinks(kind).some(item => item.id === entity.id)
+      ? draftNoteLinks.filter(item => item.kind !== kind || item.id !== entity.id)
+      : [...draftNoteLinks, { kind, id: entity.id, entity }];
+    edited();
+  }
+  function draftSelectionFor(kind: RelationGroupKind) {
+    if (selected || kind === 'related-pages') return undefined;
+    if (plainNotePage) {
+      return {
+        ids: pendingNoteLinks(kind).map(item => item.id),
+        entities: pendingNoteEntities(kind),
+        toggle: (entity: Entity) => toggleDraftNoteLink(kind, entity),
+      };
+    }
+    return {
+      ids: draftTaskProject ? [draftTaskProject.id] : [],
+      entities: taskProjects,
+      toggle: (project: Entity) => selectDraftProject(project.id === draftTaskProject?.id ? null : project),
+      single: true,
+    };
   }
   function initializeGoalEditors(body: Document) {
     const parts = splitGoalDocument(body);
@@ -346,6 +432,10 @@
     const validPayload = entity.payload !== null && typeof entity.payload === 'object' && !Array.isArray(entity.payload);
     const hasBody = entity.kind === 'note' || entity.kind === 'task';
     draft = validPayload && (!hasBody || entity.document_editable) ? { kind: entity.kind, title: entity.title, payload: JSON.parse(JSON.stringify(entity.payload)) as Record<string, unknown>, ...(hasBody && entity.document ? { document: JSON.parse(JSON.stringify(entity.document)) as Document } : {}) } : null;
+    if (draft?.kind === 'task' && draft.payload.subtasks_enabled === true && !draft.document?.blocks.some(block => block.type === 'subtasks')) {
+      const document = draft.document ?? emptyEditorDocument();
+      draft.document = { schema_version: Math.max(2, document.schema_version), blocks: [...document.blocks, { id: crypto.randomUUID(), type: 'subtasks', content: [] }] };
+    }
     const source = draft?.payload.source as { provider?: string; collection?: string } | undefined;
     const presentation = draft?.document ? draft.kind === 'note' ? importedPresentation(draft.document, source?.provider === 'notion' && (draft?.payload.goal || draft?.payload.milestone || source.collection === 'Notes') ? source.collection : undefined) : { properties: [], prefix: [], body: draft.document } : null;
     importInfo = presentation?.properties.length ? presentation : null;
@@ -384,7 +474,7 @@
         if (!cursor && previousPages > 1) listNotice = "Additional pages were reset. Load more if available.";
         return;
       }
-      const workflow = ['inbox', 'my_day', 'pending', 'overdue', 'active_projects'].includes(requestedSection);
+      const workflow = ['inbox', 'pending', 'overdue', 'active_projects'].includes(requestedSection);
       const page = workflow
         ? await operate<Contract['workflow']>({ operation: 'workflow.query', input: { view: requestedSection as WorkflowView, cursor, limit: 50 } }, workspacePath, { signal: controller.signal })
         : await operate<PageEntity>({ operation: 'entity.list', input: { archived: requestedSection === 'archive', ...(requestedSection !== 'archive' ? { kind: requestedSection === 'areas' || requestedSection === 'resources' ? 'tag' : requestedSection as EntityKind } : {}), ...(requestedSection === 'areas' || requestedSection === 'resources' ? { classification: requestedSection === 'areas' ? 'area' : 'resource' } : {}), cursor, limit: 50 } }, workspacePath, { signal: controller.signal });
@@ -396,9 +486,9 @@
     } catch (e) { if (generation === listGeneration && workspace?.path === workspacePath && section === requestedSection) { listError = report(e); listStale = listHasResult; } }
     finally { if (generation === listGeneration) { loading = false; if (listController === controller) listController = undefined; } }
   }
-  export async function navigate(to: Section): Promise<boolean> {
+  export async function navigate(to: Section, initialView?: HomeView): Promise<boolean> {
     if (onnavigatesection) { await onnavigatesection(to); return true; }
-    return guarded(async () => { viewMode = 'overview'; section = to; clearSelection(); await loadList(); });
+    return guarded(async () => { viewMode = 'overview'; sectionInitialView = initialView; section = to; clearSelection(); await loadList(); });
   }
   function changeSearchScope(scope: 'notes' | 'attachments' | 'combined') {
     listGeneration++; loading = false; listError = ''; nextCursor = null; searchHits = []; searchMessage = '';
@@ -625,9 +715,57 @@
     if (!link) return;
     try { await openExternal(link); } catch (e) { externalError = report(e); }
   }
-  async function openEntity(entity: Entity) {
+  async function openEntity(entity: Pick<Entity, 'id' | 'kind' | 'title'>) {
     if (onrequestdetail) { await onrequestdetail({ type: 'entity', id: entity.id, kind: entity.kind, title: entity.title }); return; }
     await guarded(() => openOriginal(entity.id));
+  }
+  function currentRelationOrigin(): RelationOrigin {
+    return {
+      paneId, visit: selectionGeneration, entityId: selected?.id,
+      title: draft?.title || selected?.title || currentLabel, scrollTop: editorRoot?.scrollTop ?? 0,
+    };
+  }
+  export function matchesRelationOrigin(origin: RelationOrigin): boolean {
+    return origin.entityId ? selected?.id === origin.entityId : !!draft && selectionGeneration === origin.visit;
+  }
+  async function openRelated(entity: Pick<Entity, 'id' | 'kind' | 'title'>) {
+    if (pageKind !== 'task' && !plainNotePage) return openEntity(entity);
+    if (blocked || entity.id === selected?.id) return;
+    if (onrequestdetail) {
+      await onrequestdetail({ type: 'entity', id: entity.id, kind: entity.kind, title: entity.title, relationOrigin: currentRelationOrigin() });
+      return;
+    }
+    await guarded(() => {
+      // Save and continue can assign an ID to the draft before we leave it.
+      return selected ? openRelatedOriginal(entity.id, currentRelationOrigin()) : openOriginal(entity.id);
+    });
+  }
+  async function openRelatedOriginal(id: string, origin: RelationOrigin) {
+    await openOriginal(id);
+    if (disposed || selected?.id !== id) return;
+    relationOrigin = origin;
+    await tick();
+    if (editorRoot) {
+      editorRoot.scrollTop = 0;
+      if (active && !blocked) editorRoot.focus({ preventScroll: true });
+    }
+  }
+  async function goBackToRelation() {
+    const origin = relationOrigin;
+    if (!origin || blocked || working) return;
+    if (origin.paneId !== paneId && await onreturnrelation(origin)) return;
+    const id = origin.entityId;
+    if (!id) { error = "The original draft is no longer open."; return; }
+    await guarded(async () => {
+      const leftPage = selected?.id;
+      await openOriginal(id);
+      if (disposed || selected?.id !== id || leftPage === id) return;
+      await tick();
+      if (editorRoot) {
+        editorRoot.scrollTop = origin.scrollTop;
+        if (active && !blocked) editorRoot.focus({ preventScroll: true });
+      }
+    });
   }
   async function openOriginal(id: string) {
       if (!workspace) return;
@@ -691,22 +829,42 @@
   async function newEntity(kind: EntityKind, context?: ContextLink, seed?: Record<string, unknown>) {
     if (!workspace) return;
     if (onrequestdetail) {
-      const defaults = kind === 'tag' ? { classification: section === 'areas' ? 'area' : section === 'resources' ? 'resource' : 'topic' } : kind === 'task' && section === 'my_day' && workflowDate ? { planned_date: workflowDate } : {};
+      const defaults = kind === 'tag' ? { classification: section === 'areas' ? 'area' : section === 'resources' ? 'resource' : 'topic' } : {};
       await onrequestdetail({ type: 'draft', kind, context, seed: { ...defaults, ...seed } }); return;
     }
     await guarded(() => startDraft(kind, context, seed));
   }
   async function startDraft(kind: EntityKind, context?: ContextLink, seed?: Record<string, unknown>) {
       viewMode = 'detail';
-      clearSelection(); draft = { kind, title: '', payload: kind === 'tag' ? { classification: section === 'areas' ? 'area' : section === 'resources' ? 'resource' : 'topic' } : kind === 'task' && section === 'my_day' && workflowDate ? { planned_date: workflowDate } : {}, context, ...(kind === 'note' ? { document: { schema_version: 2, blocks: [{ id: crypto.randomUUID(), type: 'paragraph', content: [] }] } } : {}) }; editorInitial = draft.document ? JSON.parse(JSON.stringify(draft.document)) as Document : kind === 'task' ? emptyEditorDocument() : null;
+      clearSelection(); draft = { kind, title: '', payload: kind === 'tag' ? { classification: section === 'areas' ? 'area' : section === 'resources' ? 'resource' : 'topic' } : {}, context, ...(kind === 'note' ? { document: { schema_version: 2, blocks: [{ id: crypto.randomUUID(), type: 'paragraph', content: [] }] } } : {}) }; editorInitial = draft.document ? JSON.parse(JSON.stringify(draft.document)) as Document : kind === 'task' ? emptyEditorDocument() : null;
       if (seed) draft.payload = { ...draft.payload, ...seed };
+    if (kind === 'task' && context?.kind === 'project') {
+      const generation = selectionGeneration;
+      void operate<Entity>({ operation: 'entity.get', input: { id: context.target_id } }, workspace.path).then(project => {
+        if (generation === selectionGeneration && !selected && draft?.context?.target_id === project.id) draftTaskProject = project;
+      }).catch(() => {});
+    }
+    if (plainNotePage && context) {
+      const id = context.target_id, generation = selectionGeneration, linkKind = context.kind;
+      draftNoteLinks = [{ id, kind: linkKind }];
+      draft.context = undefined;
+      void operate<Entity>({ operation: 'entity.get', input: { id } }, workspace.path).then(entity => {
+        if (generation === selectionGeneration && !selected) {
+          draftNoteLinks = draftNoteLinks.map(item => item.id === id && !item.entity ? { ...item, entity } : item);
+        }
+      }).catch(() => {});
+    }
       if (draft.kind === 'note' && draft.payload.goal && editorInitial) initializeGoalEditors(editorInitial);
       section = entitySection(kind,draft.payload);
       status = 'dirty'; await tick(); if (active && !blocked) titleInput?.focus(); fitTitle();
   }
   function edited() { if (!noteReadOnly) status = remoteRevision ? 'conflict' : 'dirty'; }
+  function enableSubtasks() {
+    if (draft?.kind !== 'task' || noteEditingDisabled || selected?.archived_at) return;
+    bodyEditor?.addSubtasks();
+  }
   async function save(): Promise<boolean> {
-    if (working || status === 'saving') return false;
+    if (working || iconUploading || status === 'saving') return false;
     if (collectionPending) return databasePanel ? await databasePanel.savePending() : false;
     if (!workspace || !draft || noteReadOnly) return false;
     if (invalidEditor) { error = "The editor returned an invalid format. Correct or copy the draft before leaving; no earlier version was saved."; status = 'error'; return false; }
@@ -714,12 +872,19 @@
     try {
       const document = draft.document ? JSON.parse(JSON.stringify(draft.document)) as Document : undefined;
       const payload = JSON.parse(JSON.stringify(draft.payload)) as Record<string, unknown>;
-      const payloadChanged = JSON.stringify(payload) !== JSON.stringify(selected?.payload);
+      if (draft.kind === 'task' && document && payload.subtasks_enabled === true) payload.subtasks_enabled = false;
+      const previousPayload = selected?.payload as Record<string, unknown> | undefined;
+      const payloadChanged = JSON.stringify(payload) !== JSON.stringify(previousPayload);
       const entity = selected
         ? await operate<Entity>({ operation: 'entity.update', input: { id: selected.id, expected_revision: selected.revision, title: draft.title, document, ...(payloadChanged ? { payload } : {}) } }, workspace.path)
-        : await operate<Entity>({ operation: 'entity.create', input: { kind: draft.kind, title: draft.title, document, payload, context: draft.context } }, workspace.path);
-      selected = entity; draft = { ...draft, title: entity.title, payload: JSON.parse(JSON.stringify(entity.payload)) as Record<string, unknown>, ...(entity.document ? { document: structuredClone(entity.document) as Document } : {}) };
+        : await operate<Entity>({ operation: 'entity.create', input: { kind: draft.kind, title: draft.title, document, payload, context: draft.context, ...(draftNoteLinks.length ? { contexts: draftNoteLinks.map(({ kind, id }) => ({ kind, target_id: id })) } : {}) } }, workspace.path);
+      const savedPayload = JSON.parse(JSON.stringify(entity.payload)) as Record<string, unknown>;
+      selected = entity; draft = { ...draft, title: entity.title, payload: savedPayload, ...(entity.document ? { document: structuredClone(entity.document) as Document } : {}) };
+      draftNoteLinks = [];
       status = 'saved'; remoteRevision = null;
+      if (entity.kind === 'task' && ['planned_date', 'due_date', 'priority'].some(key => previousPayload?.[key] !== savedPayload[key])) {
+        onTaskScheduleChanged?.();
+      }
       await loadList();
       try { await loadRelations(entity); await loadDashboard(entity); await loadExternal(entity); } catch (e) { error = `Save confirmed; relations could not be refreshed: ${report(e)}`; }
       return true;
@@ -734,6 +899,10 @@
     if (section === 'home') return homePanel;
     if (viewMode !== 'overview') return undefined;
     return section === 'task' ? tasksPage : section === 'note' ? notesPage : section === 'project' ? projectsPage : section === 'tag' ? tagsPage : section === 'goals' ? goalsPage : section === 'person' ? peoplePage : undefined;
+  }
+  export function refreshTodayTasks() {
+    if (section === 'home') homePanel?.refreshTodayTasks();
+    else if (section === 'task' && viewMode === 'overview') tasksPage?.refreshTodayTasks();
   }
   function refresh(): Promise<void> {
     if (disposed) return Promise.resolve();
@@ -774,6 +943,7 @@
       } else {
         if (fresh.revision !== selected.revision) { selected = fresh; loadDraft(fresh); }
       }
+      if (fresh.kind === 'note' || fresh.kind === 'task') backlinksRefreshVersion++;
       await loadRelations(fresh);
       if (!current() || selected?.id !== entityId) return;
       await loadDashboard(fresh);
@@ -891,6 +1061,8 @@
   export async function openTarget(target: NavigationTarget): Promise<boolean> {
     if (target.type === 'section') return navigate(target.section);
     if (target.type === 'draft') return guarded(async () => { section = target.kind; await startDraft(target.kind, target.context, target.seed); });
+    const origin = target.relationOrigin;
+    if (origin) return guarded(() => openRelatedOriginal(target.id, origin));
     return guarded(async () => {
       working = true;
       try {
@@ -910,32 +1082,62 @@
   });
 </script>
 
+{#snippet relationChip(other: Entity, onremove: () => void)}
+  {@const title = (other.title || 'Untitled') + (other.archived_at ? ' · archived' : '')}
+  <span class="relation-chip-wrap">
+    <button type="button" class="relation-chip" {title} onclick={() => void openRelated(other)}>
+      <AppIcon name={entityIcon(other.kind, other.title, other.payload)} color={entityIconColor(other.payload)} size={14} />
+      <span class="relation-chip-title">{title}</span>
+    </button>
+    <button type="button" class="relation-remove" aria-label={`Remove relation to ${other.title}`} disabled={noteEditingDisabled} onclick={onremove}><AppIcon name="close" size={12} /></button>
+  </span>
+{/snippet}
+
+{#snippet relationGroup(kind: RelationGroupKind, label: string, items: typeof relationships)}
+  {@const pending = !selected && kind !== 'related-pages' ? pendingNoteEntities(kind) : []}
+  {@const total = selected ? items.length : pending.length}
+  <div class="relation-group compact" data-relation-group={kind} role="group" aria-label={label}>
+    <span class="relation-group-label">{label}</span>
+    <div class="relation-chips compact">
+      {#each items.slice(0, previewLimit) as item (item.relation.id)}
+        {@render relationChip(item.other, () => void removeRelation(item.relation))}
+      {/each}
+      {#if kind !== 'related-pages'}
+        {#each pending.slice(0, previewLimit) as entity (entity.id)}
+          {@render relationChip(entity, () => toggleDraftNoteLink(kind, entity))}
+        {/each}
+      {/if}
+      {#if kind !== 'related-pages' || total > previewLimit}
+        <div class="relation-chip-actions">
+          <OverflowButton {total} label={label.toLowerCase()} expanded={browseOpen(kind)} disabled={working || status === 'saving'} onshow={anchor => openPageRelations(kind, anchor, 'browse')} />
+          {#if kind !== 'related-pages'}
+            <button type="button" class="relation-add" aria-haspopup="dialog" disabled={noteEditingDisabled} onclick={event => openPageRelations(kind, event.currentTarget)}><AppIcon name="plus" size={13} />Add {kind}</button>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  </div>
+{/snippet}
+
 {#snippet relationSection()}
-  {@const kind = selected?.kind}
-  {@const kinds = (kind === 'note' ? (plainNotePage || goalDetail ? ['project', 'person'] : ['project', 'tag', 'person']) : kind === 'task' ? ['tag', 'person'] : kind === 'project' ? ['tag', 'person'] : kind === 'tag' ? ['person'] : kind === 'person' ? ['tag'] : []) as ('project' | 'tag' | 'person')[]}
-  {@const shown = relationships.filter(item => !((plainNotePage || goalDetail) && item.relation.kind === 'tag' && item.other.kind === 'tag') && !(kind === 'task' && item.relation.kind === 'project' && item.other.kind === 'project'))}
-  {@const other = shown.filter(item => !kinds.includes(item.other.kind as 'project' | 'tag' | 'person'))}
   <section class="relations page-relations" aria-label="Relations">
     <h3>Relations</h3>
     {#if relationError && !relationPicker}<p class="error" role="alert">{relationError}</p>{/if}
-    {#each kinds as relationKind}
-      {@const items = shown.filter(item => item.other.kind === relationKind)}
-      <div class="relation-group">
-        <span class="relation-group-label">{relationKind === 'project' ? 'Projects' : relationKind === 'tag' ? 'Tags' : 'People'}</span>
-        <div class="relation-chips">
-          {#each items as item (item.relation.id)}
-            <span class="relation-chip-wrap"><button type="button" class="relation-chip" onclick={() => void openEntity(item.other)}><AppIcon name={entityIcon(item.other.kind, item.other.title, item.other.payload)} color={entityIconColor(item.other.payload)} size={14} />{item.other.title || 'Untitled'}{item.other.archived_at ? ' · archived' : ''}</button><button type="button" class="relation-remove" aria-label={`Remove relation to ${item.other.title}`} disabled={working || status === 'saving' || noteReadOnly} onclick={() => void removeRelation(item.relation)}><AppIcon name="close" size={12} /></button></span>
-          {/each}
-          <button type="button" class="relation-add" aria-haspopup="dialog" disabled={working || status === 'saving' || noteReadOnly} onclick={event => openPageRelations(relationKind, event.currentTarget)}><AppIcon name="plus" size={13} />Add {relationKind}</button>
-        </div>
-      </div>
+    {#each relationKinds as relationKind}
+      {@const items = visibleRelations.filter(item => item.other.kind === relationKind)}
+      {@const label = relationKind === 'project' ? 'Projects' : relationKind === 'tag' ? 'Tags' : 'People'}
+      {@render relationGroup(relationKind, label, items)}
     {/each}
-    {#if other.length}<div class="relation-group"><span class="relation-group-label">Related pages</span><div class="relation-chips">{#each other as item (item.relation.id)}<span class="relation-chip-wrap"><button type="button" class="relation-chip" onclick={() => void openEntity(item.other)}><AppIcon name={entityIcon(item.other.kind,item.other.title,item.other.payload)} color={entityIconColor(item.other.payload)} size={14} />{item.other.title || 'Untitled'}{item.other.archived_at ? ' · archived' : ''}</button><button type="button" class="relation-remove" aria-label={`Remove relation to ${item.other.title}`} disabled={working || status === 'saving' || noteReadOnly} onclick={() => void removeRelation(item.relation)}><AppIcon name="close" size={12} /></button></span>{/each}</div></div>{/if}
+    {#if relatedPages.length}{@render relationGroup('related-pages', 'Related pages', relatedPages)}{/if}
   </section>
 {/snippet}
 
         {#snippet pageToolContent(name: string)}
-          {#if name === 'export'}
+          {#if name === 'page-info'}
+        <p class="metadata page-info-metadata">{revisionLabel}</p>
+        {#if sourceLocator}<p class="source-locator" role="status">{sourceLocator}</p>{/if}
+        {#if draft?.kind === 'task'}<EntityFields timezone={workspace.timezone} kind="task" payload={draft.payload} disabled onchange={edited} />{/if}
+          {:else if name === 'export'}
         {#if selected?.document && !dirty}<div class="export-tools"><label>New export directory<input class="glass-field" aria-label="Export destination" bind:value={exportPath} placeholder="/path/to/export" /></label><button class="glass-secondary" disabled={!exportPath.trim()} onclick={() => void exportNote('json')}>Export JSON and originals</button><button class="glass-secondary" disabled={!selected.document_editable || !exportPath.trim()} onclick={() => void exportNote('markdown')}>Export Markdown</button>{#if exportMessage}<p role="status">{exportMessage}</p>{/if}</div>{/if}
           {:else if name === 'resources'}
         {#if selected}
@@ -974,19 +1176,19 @@
 <div class="workspace-pane" class:home-pane={section === 'home'} class:overview-pane={overview} class:breadcrumb-overview={section === 'home' || overview} aria-label={currentLabel}>
     {#if section === 'home' || overview}<div class="overview-breadcrumb-bar"><PageBreadcrumb {section} disabled={blocked || working || status === 'saving'} onnavigate={navigate} /></div>{/if}
     {#if section === 'home'}
-      {#key workspace.path}<HomePanel bind:this={homePanel} workspace={workspace.path} {active} {visible} {blocked} {error} onopen={openHome} oncreate={createHome} onnavigate={async (kind) => { await navigate(kind); }} />{/key}
+      {#key workspace.path}<HomePanel bind:this={homePanel} workspace={workspace.path} {active} {visible} {blocked} {error} onopen={openHome} oncreate={createHome} onnavigate={onmastersection} />{/key}
     {:else if section === 'task' && overview}
-      {#key workspace.path}<TasksPage bind:this={tasksPage} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} onhome={async () => { await navigate('home'); }} onprojects={async () => { await navigate('project'); }} />{/key}
+      {#key workspace.path}<TasksPage bind:this={tasksPage} initialView={sectionInitialView} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} onhome={async () => { await navigate('home'); }} />{/key}
     {:else if section === 'note' && overview}
-      {#key workspace.path}<NotesPage bind:this={notesPage} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} />{/key}
+      {#key workspace.path}<NotesPage bind:this={notesPage} initialView={sectionInitialView} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} />{/key}
     {:else if section === 'project' && overview}
-      {#key workspace.path}<ProjectsPage bind:this={projectsPage} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} />{/key}
+      {#key workspace.path}<ProjectsPage bind:this={projectsPage} initialView={sectionInitialView} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} />{/key}
     {:else if section === 'tag' && overview}
-      {#key workspace.path}<TagsPage bind:this={tagsPage} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} onsection={async (kind) => { await navigate(kind); }} />{/key}
+      {#key workspace.path}<TagsPage bind:this={tagsPage} initialView={sectionInitialView} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} onsection={async (kind) => { await navigate(kind); }} />{/key}
     {:else if section === 'goals' && overview}
-      {#key workspace.path}<GoalsPage bind:this={goalsPage} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} onsection={async (kind) => { await navigate(kind); }} />{/key}
+      {#key workspace.path}<GoalsPage bind:this={goalsPage} initialView={sectionInitialView} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} onsection={async (kind) => { await navigate(kind); }} />{/key}
     {:else if section === 'person' && overview}
-      {#key workspace.path}<PeoplePage bind:this={peoplePage} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} />{/key}
+      {#key workspace.path}<PeoplePage bind:this={peoplePage} initialView={sectionInitialView} workspace={workspace.path} {active} {blocked} {error} onopen={openHome} oncreate={createHome} />{/key}
     {:else}
     {#if overview}<section class="entity-list" id={`entity-list-${paneId}`} aria-label={currentLabel}>
       <header><h2><span class="section-icon" aria-hidden="true"><AppIcon name={sectionIcon()} size={18} /></span>{currentLabel}</h2><button title="Refresh" aria-label="Refresh" onclick={() => void refresh()} disabled={loading || working}><AppIcon name="refresh" size={16} /></button></header>
@@ -1011,7 +1213,7 @@
       {#if nextCursor}<button onclick={() => void loadList(nextCursor!)} disabled={loading || listStale}>Load more</button>{/if}
     </section>{/if}
     <main class="editor" class:has-scroll-outline={outlineNote} bind:this={editorRoot} tabindex="-1" aria-label={`Details for ${selected?.title || draft?.title || currentLabel}`} hidden={overview}>
-      <header class="editor-bar">{#if onclosepeek}<button class="icon-button close-peek" aria-label="Close peek" title="Close peek (Esc)" disabled={blocked || working || status === 'saving'} onclick={onclosepeek}><AppIcon name="forward" size={18} /></button>{/if}
+      <header class="editor-bar">{#if onclosepeek}<button class="icon-button close-peek" aria-label="Close peek" title="Close peek (Esc)" disabled={blocked || working || iconUploading || status === 'saving'} onclick={onclosepeek}><AppIcon name={peekMode === 'side' ? 'chevron-right' : 'close'} size={18} /></button>{/if}
         {#if onpresent && ondefaultpeek && (draft || selected)}<PeekModeMenu mode={peekMode} defaultMode={defaultPeekMode} preferenceError={peekPreferenceError} disabled={blocked || working || status === 'saving'} onchange={onpresent} ondefault={ondefaultpeek} />{/if}
         <PageBreadcrumb {section} record={breadcrumbRecord} disabled={blocked || working || status === 'saving'} onnavigate={navigate} />
         <div class="actions note-page-actions" role="group" aria-label={plainNotePage ? 'Note actions' : 'Page actions'}>
@@ -1019,13 +1221,22 @@
             {#if pageLocked}<button bind:this={lockStatusButton} type="button" class="page-lock-status" class:temporarily-unlocked={!noteReadOnly} aria-label={noteReadOnly ? "Unlock page temporarily" : "Re-lock page"} title={noteReadOnly ? "Unlock temporarily to edit" : "Lock the page again"} disabled={blocked || working || status === 'saving'} onclick={() => void toggleTemporaryUnlock()}><AppIcon name={noteReadOnly ? "lock" : "lock-open"} size={13} /><span>{noteReadOnly ? "Locked" : "Re-lock"}</span></button>{/if}
           {/if}
           <button class="page-refresh" aria-label="Refresh page" title="Refresh page" disabled={working || loading || status === 'saving'} onclick={() => void refresh()}><AppIcon name="refresh" size={16} /></button>
-          {#if draft}<span class:warning={dirty} class="save-status" role="status">{({ saved: "Saved", dirty: "Unsaved changes", saving: "Saving…", error: "Error · Unsaved", conflict: "Conflict · Unsaved" })[status]}</span>{#if dirty}<button class="primary glass-action" onclick={() => void save()} disabled={working || status === 'saving'}>{status === 'error' ? "Retry" : "Save"} <kbd>{shortcutLabel('S')}</kbd></button>{/if}{/if}
+          {#if draft}<span class:warning={dirty} class="save-status" role="status">{({ saved: "Saved", dirty: "Unsaved changes", saving: "Saving…", error: "Error · Unsaved", conflict: "Conflict · Unsaved" })[status]}</span>{#if dirty}<button class="primary glass-action" onclick={() => void save()} disabled={working || iconUploading || status === 'saving'}>{status === 'error' ? "Retry" : "Save"} <kbd>{shortcutLabel('S')}</kbd></button>{/if}{/if}
           {#if selected || draft}<PageTools groups={toolGroups} bind:active={utilityPanel} content={pageToolContent} placement="header" actions={[
             ...(plainNotePage ? [{ id: 'lock', label: 'Lock page', icon: 'lock', checked: pageLocked, disabled: !selected || working || status === 'saving', reason: !selected ? 'Save the page to lock it' : undefined, onselect: () => { void togglePageLock(); } }] : []),
+            ...(draft?.kind === 'task' && !hasSubtaskBlock && !selected?.archived_at ? [{ id: 'subtasks', label: 'Add Sub-Tasks', icon: 'columns', disabled: noteEditingDisabled, onselect: enableSubtasks }] : []),
             ...(selected ? [{ id: 'archive', label: selected.archived_at ? 'Restore' : 'Archive', icon: selected.archived_at ? 'undo' : 'archive', disabled: working || status === 'saving' || noteReadOnly, reason: noteReadOnly ? 'Unlock the page first' : undefined, onselect: () => { void archive(); } }] : [])
           ]} />{/if}
         </div>
       </header>
+      {#if relationOrigin}
+        <div class="page-return" class:over-cover={projectDetail || tagDetail || personDetail}>
+          <button type="button" class="page-return-button glass-secondary" title={`Back to ${relationOrigin.title}`}
+            disabled={blocked || working || iconUploading || status === 'saving'} onclick={() => void goBackToRelation()}>
+            <AppIcon name="arrow-left" size={15} />Back
+          </button>
+        </div>
+      {/if}
       {#if projectDetail || tagDetail}<div class="project-page-cover" aria-hidden="true"></div>{/if}
       {#if personDetail}<div class="person-detail-cover" aria-hidden="true"><PersonPhoto id={typeof personPayload.photo === 'string' ? personPayload.photo : null} position={typeof personPayload.photo_position === 'number' ? personPayload.photo_position : 50} /></div>{/if}
       <div class="page" class:goal-detail={goalDetail} class:person-detail={personDetail} class:project-detail={projectDetail} class:tag-detail={tagDetail} class:task-detail={(draft?.kind ?? selected?.kind) === 'task'} class:note-detail={plainNotePage}>
@@ -1035,17 +1246,34 @@
         {#if section === 'collections' && !selected && !draft}
           <DatabasePanel bind:this={databasePanel} workspace={workspace.path} onpending={(pending) => collectionPending = pending} onbusy={(busy) => working = busy} onguard={async action => { await guarded(action); }} onopen={openEntity} onerror={(message) => error = message} />
         {:else if draft}
-          <div class="page-title-row">{#if draft.kind === 'task' && !draft.payload.icon}<div class="task-title-tools"><IconPicker size={18} icon="task" color={entityIconColor(draft.payload) ?? null} onchange={chooseIcon} /><span>Add icon</span></div>{:else}<IconPicker disabled={plainNotePage && noteEditingDisabled} size={draft.kind === 'project' ? 88 : draft.kind === 'tag' || draft.kind === 'person' ? 72 : 62} icon={entityIcon(draft.kind, draft.title, draft.payload)} color={entityIconColor(draft.payload) ?? null} onchange={chooseIcon} />{/if}<textarea class="title-input" readonly={noteReadOnly} rows="1" aria-label={draft.kind === 'note' ? draft.payload.goal ? "Goal title" : draft.payload.milestone ? "Milestone title" : "Note title" : "Entity title"} placeholder="Untitled" bind:this={titleInput} bind:value={draft.title} oninput={(e) => { edited(); fitTitle(); }} onkeydown={titleKeydown} disabled={status === 'saving' || working}></textarea></div>
-          <details class="page-details" bind:open={detailsOpen}><summary>View details<AppIcon name="chevron-right" size={14} /></summary>
-            {#if goalDetail}<EntityFields workspace={workspace.path} kind="note" payload={draft.payload} goalSecondaryOnly disabled={noteEditingDisabled} onchange={edited} />{:else if personDetail}<EntityFields workspace={workspace.path} kind="person" payload={draft.payload} disabled={noteEditingDisabled} onchange={edited} />{:else if draft.kind === 'task'}<EntityFields workspace={workspace.path} kind="task" payload={draft.payload} taskSecondaryOnly disabled={noteEditingDisabled} onchange={edited} />{:else if plainNotePage}<EntityFields workspace={workspace.path} kind="note" payload={draft.payload} noteSecondaryOnly disabled={noteEditingDisabled} onchange={edited} />{:else if draft.kind === 'project'}<EntityFields workspace={workspace.path} kind="project" payload={draft.payload} projectSecondaryOnly disabled={noteEditingDisabled} onchange={edited} />{:else if draft.kind === 'tag'}<EntityFields workspace={workspace.path} kind="tag" payload={draft.payload} tagSecondaryOnly disabled={noteEditingDisabled} onchange={edited} />{/if}
-            {#if selected}<p class="metadata">Revision {selected.revision} · {new Date(selected.updated_at).toLocaleString('en-US', { timeZone: workspace.timezone })} · {workspace.timezone} · Local{selected.archived_at ? " · Archived" : ''}</p>{/if}
+          {#if selected && (selected.kind === 'note' || selected.kind === 'task')}
+            {#key selected.id}
+              <PageBacklinks workspace={workspace.path} entityId={selected.id} visible={visible && !blocked && !guard}
+                refreshVersion={backlinksRefreshVersion} onopen={source => openHome(source.id, source)} />
+            {/key}
+          {/if}
+          {@const showAddIcon = draft.kind === 'task' && !draft.payload.icon}
+          <div class="page-title-row">
+            <IconPicker workspace={workspace.path} label={showAddIcon ? 'Add icon' : undefined} disabled={noteEditingDisabled}
+              customized={!!(draft.payload.icon || draft.payload.icon_color)}
+              size={showAddIcon ? 18 : draft.kind === 'project' ? 88 : draft.kind === 'tag' || draft.kind === 'person' ? 72 : 62}
+              icon={entityIcon(draft.kind, draft.title, draft.payload)} color={entityIconColor(draft.payload) ?? null}
+              onchange={chooseIcon} onbusy={busy => { iconUploading = busy; }} />
+            <textarea class="title-input" readonly={noteReadOnly} rows="1" aria-label={draft.kind === 'note' ? draft.payload.goal ? "Goal title" : draft.payload.milestone ? "Milestone title" : "Note title" : "Entity title"} placeholder="Untitled" bind:this={titleInput} bind:value={draft.title} oninput={(e) => { edited(); fitTitle(); }} onkeydown={titleKeydown} disabled={status === 'saving' || working}></textarea></div>
+          {#if draft.kind !== 'task' && (!plainNotePage || importInfo)}<details class="page-details" bind:open={detailsOpen}><summary>View details<AppIcon name="chevron-right" size={14} /></summary>
+            {#if goalDetail}<EntityFields timezone={workspace.timezone} workspace={workspace.path} kind="note" payload={draft.payload} goalSecondaryOnly disabled={noteEditingDisabled} onchange={edited} />{:else if personDetail}<EntityFields timezone={workspace.timezone} workspace={workspace.path} kind="person" payload={draft.payload} disabled={noteEditingDisabled} onchange={edited} />{:else if plainNotePage}<EntityFields timezone={workspace.timezone} workspace={workspace.path} kind="note" payload={draft.payload} noteSecondaryOnly disabled={noteEditingDisabled} onchange={edited} />{:else if draft.kind === 'project'}<EntityFields timezone={workspace.timezone} workspace={workspace.path} kind="project" payload={draft.payload} projectSecondaryOnly disabled={noteEditingDisabled} onchange={edited} />{:else if draft.kind === 'tag'}<EntityFields timezone={workspace.timezone} workspace={workspace.path} kind="tag" payload={draft.payload} tagSecondaryOnly disabled={noteEditingDisabled} onchange={edited} />{/if}
+            {#if selected}<p class="metadata">{revisionLabel}</p>{/if}
             {#if sourceLocator}<p class="source-locator" role="status">{sourceLocator}</p>{/if}
             {#if importInfo}<dl class="imported-details">{#each importInfo.properties as property}<dt>{property.name}</dt><dd>{property.value}</dd>{/each}</dl><p class="metadata">Preserved properties from the imported document. Read only; editing content preserves its original blocks.</p>{/if}
-          </details>
+          </details>{/if}
           {#if primaryImported.length}<dl class="page-properties" aria-label="Imported document properties">{#each primaryImported as property}<div><dt>{#if property.name === 'Favorite'}<AppIcon name="star" size={13} />{:else if ['Tag','Tags'].includes(property.name)}<AppIcon name="tag" size={13} />{:else}<AppIcon name="circle" size={12} />{/if}{property.name}</dt><dd>{#if propertyStyle(property.name) === 'checkbox'}<input type="checkbox" disabled checked={['yes','true',"yes"].includes(property.value.toLowerCase())} aria-label={property.name} />{:else if propertyStyle(property.name) === 'chip'}<span class="property-chip">{property.value}</span>{:else}{property.value}{/if}</dd></div>{/each}</dl>{/if}
-          {#if draft.context}<p class="metadata">Linked to {draft.context.kind}: {draft.context.target_id}</p>{/if}
-          {#if goalDetail}<GoalPageProperties payload={draft.payload} tags={noteTags} summary={goalSummary} busy={working || goalSummaryBusy} error={goalSummaryError} disabled={noteEditingDisabled} canRelate={selected !== null} onchange={edited} onopen={openEntity} oneditrelations={(anchor) => openPageRelations('tag', anchor)} onretry={() => { if (selected) void loadGoalSummary(selected); }} />{:else if draft.kind === 'task'}<TaskPageProperties payload={draft.payload} projects={taskProjects} disabled={noteEditingDisabled} canRelate={selected !== null} captureProject={draft.context?.kind === 'project'} timezone={workspace.timezone} onchange={edited} onopen={openEntity} oneditrelations={(anchor) => openPageRelations('project', anchor)} />{:else if plainNotePage}<NotePageProperties readOnly={noteReadOnly} payload={draft.payload} tags={noteTags} sourceUrl={noteSourceUrl} disabled={status === 'saving' || working} canRelate={selected !== null} captureTag={draft.context?.kind === 'tag'} onchange={edited} onopen={openEntity} oneditrelations={(anchor) => openPageRelations('tag', anchor)} />{:else if draft.kind === 'project'}<ProjectPageProperties payload={draft.payload} summary={projectSummary} busy={working || projectSummaryBusy} error={projectSummaryError} disabled={noteEditingDisabled} onchange={edited} onretry={() => { if (selected) void loadProjectSummary(selected); }} />{:else if draft.kind === 'tag'}<TagPageProperties payload={draft.payload} summary={tagSummary} busy={working || tagSummaryBusy} error={tagSummaryError} disabled={noteEditingDisabled} onchange={edited} onretry={() => { if (selected) void loadTagSummary(selected); }} onnotes={focusTagNotes} />{:else if !personDetail && (!(draft.kind === 'note' && importInfo) || typedGoalPage)}<EntityFields workspace={workspace.path} kind={draft.kind} payload={draft.payload} disabled={noteEditingDisabled} onchange={edited} />{/if}
-        {#if selected}{@render relationSection()}{/if}
+          {#if draft.context && !(draft.kind === 'task' && draft.context.kind === 'project')}<p class="metadata">Linked to {draft.context.kind}: {draft.context.target_id}</p>{/if}
+          {#if draft.kind === 'task' && typeof draft.payload.parent_task_id === 'string'}
+            {@const parentId = draft.payload.parent_task_id}
+            <button type="button" class="task-parent-link" disabled={working || status === 'saving'} onclick={() => void openRelated({ id: parentId, kind: 'task', title: 'Parent task' })}><AppIcon name="arrow-up-right" size={14} />Parent task</button>
+          {/if}
+          {#if goalDetail}<GoalPageProperties payload={draft.payload} tags={noteTags} summary={goalSummary} busy={working || goalSummaryBusy} error={goalSummaryError} disabled={noteEditingDisabled} canRelate={selected !== null} onchange={edited} onopen={openEntity} oneditrelations={(anchor) => openPageRelations('tag', anchor)} tagsExpanded={browseOpen('tag', true)} onshowtags={anchor => openPageRelations('tag', anchor, 'browse', () => noteTagLinks)} onretry={() => { if (selected) void loadGoalSummary(selected); }} />{:else if draft.kind === 'task'}<TaskPageProperties payload={draft.payload} projects={taskProjects} disabled={noteEditingDisabled} captureProject={!selected && draft.context?.kind === 'project'} timezone={workspace.timezone} onchange={edited} onopen={openRelated} oneditrelations={(anchor) => openPageRelations('project', anchor)} projectsExpanded={browseOpen('project', true)} onshowprojects={anchor => openPageRelations('project', anchor, 'browse', () => taskProjectLinks)} />{:else if plainNotePage}<NotePageProperties readOnly={noteReadOnly} payload={draft.payload} tags={noteTags} sourceUrl={noteSourceUrl} disabled={status === 'saving' || working} captureTag={!selected && pendingNoteLinks('tag').length > 0} tagEditing={relationPicker?.kind === 'tag' && relationPicker.mode === 'edit'} onchange={edited} onopen={openRelated} oneditrelations={(anchor) => openPageRelations('tag', anchor)} tagsExpanded={browseOpen('tag', true)} onshowtags={anchor => openPageRelations('tag', anchor, 'browse', () => noteTagLinks)} />{:else if draft.kind === 'project'}<ProjectPageProperties timezone={workspace.timezone} payload={draft.payload} summary={projectSummary} busy={working || projectSummaryBusy} error={projectSummaryError} disabled={noteEditingDisabled} onchange={edited} onretry={() => { if (selected) void loadProjectSummary(selected); }} />{:else if draft.kind === 'tag'}<TagPageProperties payload={draft.payload} summary={tagSummary} busy={working || tagSummaryBusy} error={tagSummaryError} disabled={noteEditingDisabled} onchange={edited} onretry={() => { if (selected) void loadTagSummary(selected); }} onnotes={focusTagNotes} />{:else if !personDetail && (!(draft.kind === 'note' && importInfo) || typedGoalPage)}<EntityFields timezone={workspace.timezone} workspace={workspace.path} kind={draft.kind} payload={draft.payload} disabled={noteEditingDisabled} onchange={edited} />{/if}
+        {#if selected || plainNotePage}{@render relationSection()}{/if}
           {#if goalDetail}<nav class="goal-detail-nav" aria-label="Goal navigation"><span>Nav</span><span aria-hidden="true">|</span><button onclick={() => void navigate('goals')}>Goals</button><span aria-hidden="true">|</span><button onclick={() => void navigate('home')}>Dashboard</button></nav>{/if}
           {#if goalDetail}
             <section class="goal-overview" aria-label="Goal Overview">
@@ -1062,14 +1290,29 @@
               <header><button type="button" class="goal-journal-add glass-secondary" disabled={noteEditingDisabled} onclick={addGoalLog}><AppIcon name="plus" size={16} />New entry</button></header>
               {#key editorEpoch}{#if goalJournalInitial}<BlockEditor bind:this={goalJournalEditor} label="Goal journal" placeholder="Record your progress and reflections…" initial={goalJournalInitial} workspace={workspace.path} focusBlock={sourceBlock} disabled={noteEditingDisabled} onopen={openEntity} onchange={document => goalChanged('journal', document)} onerror={message => error = message} oninvalid={(raw, message) => goalInvalid('journal', raw, message)} />{/if}{/key}
             </details>
-            {#if selected}<GoalProjects projects={goalProjects} timezone={workspace.timezone} disabled={noteEditingDisabled} onopen={openEntity} onadd={anchor => openPageRelations('project', anchor)} />{/if}
+            {#if selected}<GoalProjects projects={goalProjects} timezone={workspace.timezone} disabled={noteEditingDisabled} onopen={openEntity} onadd={anchor => openPageRelations('project', anchor)} expanded={browseOpen('project', true)} onshow={anchor => openPageRelations('project', anchor, 'browse', () => relationships)} />{/if}
             {#if goalLegacyVisible && goalLegacyInitial}
               <details class="goal-previous-content" open><summary>Previous content</summary>
                 {#key editorEpoch}<BlockEditor label="Previous goal content" initial={goalLegacyInitial} workspace={workspace.path} focusBlock={sourceBlock} disabled={noteEditingDisabled} onopen={openEntity} onchange={document => goalChanged('legacy', document)} onerror={message => error = message} oninvalid={(raw, message) => goalInvalid('legacy', raw, message)} />{/key}
               </details>
             {/if}
           {:else}
-            <section class:task-document={draft.kind === 'task'} class:note-document={plainNotePage} aria-label={draft.kind === 'task' ? "Task content" : "Document"}>{#key editorEpoch}{#if editorInitial}<BlockEditor bind:this={bodyEditor} label={draft.kind === 'task' ? "Task content" : "Note content"} placeholder={draft.kind === 'task' || plainNotePage ? "Write here. Use / to add blocks." : ''} showStarters={draft.kind === 'task' || plainNotePage} starterContext={plainNotePage ? 'note' : 'task'} pageStyle={draft.kind === 'task' || plainNotePage} initial={draft.kind === 'task' ? (draft.document ?? editorInitial) : editorInitial} workspace={workspace.path} focusBlock={sourceBlock} disabled={noteEditingDisabled} onopen={openEntity} onchange={(document) => { if (draft && !noteReadOnly) { invalidEditor = ''; draft.document = composeImportedBody(importInfo?.prefix ?? [], document); edited(); } }} onerror={(message) => { error = message; }} oninvalid={(raw, message) => { if (noteReadOnly) return; invalidEditor = importInfo ? JSON.stringify({ imported_prefix: importInfo.prefix, editor_buffer: JSON.parse(raw) }, null, 2) : raw; error = message; edited(); }} />{/if}{/key}</section>
+            <section class:task-document={draft.kind === 'task'} class:note-document={plainNotePage} aria-label={draft.kind === 'task' ? "Task content" : "Document"}>
+              {#key editorEpoch}
+                {#if editorInitial}
+                  <BlockEditor bind:this={bodyEditor} label={draft.kind === 'task' ? "Task content" : "Note content"}
+                    placeholder={draft.kind === 'task' || plainNotePage ? "Write here. Use / to add blocks." : ''}
+                    showSubtaskStarter={draft.kind === 'task' && !hasSubtaskBlock}
+                    subtaskBoard={draft.kind === 'task' ? { parentId: selected?.id, timezone: workspace.timezone, needsSave: dirty && !selected?.archived_at, disabled: dirty || working || !visible || !!selected?.archived_at, oncreate: seed => { void newEntity('task', undefined, seed); } } : undefined}
+                    noteMentionSource={selected?.id} pageStyle={draft.kind === 'task' || plainNotePage}
+                    initial={draft.kind === 'task' ? (draft.document ?? editorInitial) : editorInitial}
+                    workspace={workspace.path} focusBlock={sourceBlock} disabled={noteEditingDisabled} onopen={openEntity}
+                    onchange={(document) => { if (draft && !noteReadOnly) { invalidEditor = ''; draft.document = composeImportedBody(importInfo?.prefix ?? [], document); edited(); } }}
+                    onerror={(message) => { error = message; }}
+                    oninvalid={(raw, message) => { if (noteReadOnly) return; invalidEditor = importInfo ? JSON.stringify({ imported_prefix: importInfo.prefix, editor_buffer: JSON.parse(raw) }, null, 2) : raw; error = message; edited(); }} />
+                {/if}
+              {/key}
+            </section>
           {/if}
         {:else if selected}
           <p class="eyebrow">{selected.kind}{selected.archived_at ? " · ARCHIVED" : ''}</p><div class="page-title-row"><span class="page-icon" aria-hidden="true"><AppIcon name={entityIcon(selected.kind, selected.title, selected.payload as Record<string, unknown>)} color={entityIconColor(selected.payload as Record<string, unknown>)} size={62} /></span><h1>{selected.title}</h1></div><p class="metadata">Revision {selected.revision} · Local</p>
@@ -1092,8 +1335,16 @@
     {/if}
 </div>
 
-{#if relationPicker && relationSurface && selected && !noteReadOnly}
-  <RelationPicker workspace={workspace.path} sourceId={relationSurface.sourceId} kind={relationSurface.kind} anchor={relationSurface.anchor} {relationships} busy={working || status === 'saving'} error={relationError} onadd={addRelation} onremove={removeRelation} onclose={() => { relationPicker = null; }} />
+{#if relationPicker && relationSurface && (selected || draft?.kind === 'task' && relationSurface.kind === 'project' || plainNotePage) && (relationPicker.mode === 'browse' || !noteReadOnly)}
+  {#key relationSurface}
+    {@const surface = relationSurface}
+    <RelationPicker workspace={workspace.path} sourceId={surface.sourceId} kind={surface.kind} anchor={surface.anchor}
+      relationships={surface.links()}
+      busy={working || status === 'saving'} readOnly={noteReadOnly} error={relationError} onadd={addRelation} onremove={removeRelation}
+      onopen={surface.mode === 'browse' ? openRelated : undefined}
+      draftSelection={draftSelectionFor(surface.kind)}
+      onclose={() => { if (relationSurface === surface) relationPicker = null; }} />
+  {/key}
 {/if}
 {#if guard}
     <dialog use:modal aria-labelledby={`pending-title-${paneId}`} class="modal unsaved-changes-dialog glass-popup" use:liquidSurface in:liquidTransition|global out:liquidTransition|global oncancel={(e) => { e.preventDefault(); void resolveGuard('cancel'); }}>

@@ -6,8 +6,8 @@
   import { ReadQueue } from './embedded-reads';
   import type { HomePage, HomeView, EntityKind, ContextLink } from './contracts.generated';
 
-  let { workspace, active = true, blocked = false, error = '', onopen, oncreate, onsection }: {
-    workspace: string; active?: boolean; blocked?: boolean; error?: string;
+  let { workspace, initialView, active = true, blocked = false, error = '', onopen, oncreate, onsection }: {
+    workspace: string; initialView?: HomeView; active?: boolean; blocked?: boolean; error?: string;
     onopen: (id: string) => Promise<void>;
     oncreate: (kind: EntityKind, context?: ContextLink, seed?: Record<string, unknown>) => Promise<void>;
     onsection: (kind: 'task' | 'note' | 'project') => Promise<void>;
@@ -17,7 +17,7 @@
   const queue = new ReadQueue(2);
   let reader: HomeReader | undefined;
   onMount(() => {
-    reader = new HomeReader('tags_recent', queue, (query, signal) => operate<HomePage>({ operation: 'home.query', input: query }, workspace, { signal }), state => readState = state, 10, true);
+    reader = new HomeReader(initialView ?? 'tags_recent', queue, (query, signal) => operate<HomePage>({ operation: 'home.query', input: query }, workspace, { signal }), state => readState = state, 10, true);
     void reader.load();
     window.addEventListener('keydown', refreshKeydown, true);
     return () => { reader?.dispose(); window.removeEventListener('keydown', refreshKeydown, true); };
@@ -49,6 +49,6 @@
 <main class="tasks-page tags-page" aria-label="Tags page" aria-keyshortcuts="Meta+R Control+R F5" bind:this={root}>
   <div class="tasks-page-content tags-page-content">
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <HomeTagSection pageMode standalone {readState} onview={(view) => load(view)} onnext={() => load(undefined, true)} onretry={() => load(undefined, false, true)} {onopen} oncreate={(seed) => oncreate('tag', undefined, seed)} onnavigate={refreshPanel} {onsection} />
+    <HomeTagSection standalone {readState} onview={(view) => load(view)} onnext={() => load(undefined, true)} onretry={() => load(undefined, false, true)} {onopen} oncreate={(seed) => oncreate('tag', undefined, seed)} onnavigate={refreshPanel} {onsection} />
   </div>
 </main>

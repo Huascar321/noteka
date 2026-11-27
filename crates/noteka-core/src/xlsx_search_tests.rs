@@ -920,6 +920,37 @@ pub(crate) fn legacy_home_query(catalog: &mut Value) {
     }
 }
 
+pub(crate) fn legacy_catalog_shapes(catalog: &mut Value) {
+    legacy_home_query(catalog);
+    for group in ["inputs", "outputs"] {
+        let schemas = catalog[group].as_object_mut().unwrap();
+        for op in ["attachment.import_icon", "document.backlinks"] {
+            assert!(schemas.remove(op).is_some());
+        }
+    }
+    let inputs = catalog["inputs"].as_object_mut().unwrap();
+    for (op, field) in [
+        ("entity.create", "contexts"),
+        ("entity.list", "parent_task_id"),
+    ] {
+        let properties = inputs.get_mut(op).unwrap()["properties"]
+            .as_object_mut()
+            .unwrap();
+        assert!(properties.remove(field).is_some());
+    }
+    for op in [
+        "entity.create",
+        "entity.update",
+        "record.create",
+        "template.save",
+    ] {
+        let kinds = inputs.get_mut(op).unwrap()["$defs"]["BlockKind"]["enum"]
+            .as_array_mut()
+            .unwrap();
+        assert_eq!(kinds.pop(), Some(json!("subtasks")));
+    }
+}
+
 // Mismo criterio para los `$defs` raíz: entidades y Home sumaron campos, estados
 // y DTOs (metas, hitos, personas, tipos de nota, fuentes) después del 19/10/2026.
 // Se restauran sus formas de ese día y se quitan los DTOs agregados.
@@ -932,9 +963,13 @@ pub(crate) fn legacy_entity_defs(defs: &mut serde_json::Map<String, Value>) {
         assert!(defs.insert(name, shape).is_some());
     }
     for name in [
+        "BacklinkPage",
+        "BacklinkSource",
         "GoalActivitySnapshot",
         "GoalFields",
         "GoalState",
+        "ImportIconAttachment",
+        "ListBacklinks",
         "MilestoneFields",
         "NoteSource",
         "NoteType",

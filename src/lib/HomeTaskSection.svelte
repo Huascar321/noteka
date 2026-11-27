@@ -3,10 +3,10 @@
   import SectionIcon from './SectionIcon.svelte';
   import AppIcon from './AppIcon.svelte';
   import HomeRow from './HomeItem.svelte';
-  import { visualIconName } from './visual-icon';
   import { homeGroupLabel, type HomeReadState } from './home-reads';
   import HomeReadStatus from './HomeReadStatus.svelte';
   import TaskCalendar from './TaskCalendar.svelte';
+  import TaskGroup from './TaskGroup.svelte';
   import { tick } from 'svelte';
   import { operate } from './api';
   import type { HomeView, HomeGroup, EntityRef, HomeItem, Entity } from './contracts.generated';
@@ -27,11 +27,19 @@
     { id: 'tasks_scheduled', label: 'Scheduled', icon: 'calendar-clock' },
     { id: 'tasks_no_due', label: 'No Due', icon: 'circle-dot' },
     { id: 'tasks_active_projects', label: 'All Active Projects', icon: 'hammer' },
-    { id: 'tasks_pending', label: 'All', icon: 'list-checks' },
   ];
+  const allView = { id: 'tasks_pending' as const, label: 'All', icon: 'task' };
+  const doneView = { id: 'tasks_done' as const, label: 'Done', icon: 'circle-check' };
   const page = $derived(readState?.page);
+  const taskDetails = $derived.by(() => {
+    switch (readState?.view) {
+      case 'tasks_no_due': return 'no-due' as const;
+      case 'tasks_projects_in_progress': case 'tasks_inbox': case 'tasks_scheduled': case 'tasks_active_projects': return 'dates' as const;
+      default: return undefined;
+    }
+  });
   const calendarView = $derived(readState?.view === 'tasks_calendar_week' || readState?.view === 'tasks_calendar_month');
-  const displayedViews = $derived(pageMode ? [...views, { id: 'tasks_done' as HomeView, label: 'Done', icon: 'circle-check' }] : views);
+  const displayedViews = $derived(pageMode ? [...views, allView, doneView] : [...views, doneView, allView]);
   let moreOpen = $state(false);
   let toggleError = $state('');
   let togglingId = $state('');
@@ -78,11 +86,11 @@
     </div>
     <div class="task-view-actions"><HomeReadStatus state={readState} updating />
       <div class="glass-tool-group" role="group" aria-label="Tasks tools"><button class="task-icon-action" aria-label="Refresh Tasks" title="Refresh Tasks" disabled={readState?.busy} onclick={() => void onview()}><AppIcon name="refresh" size={16} /></button>
-      <button class="task-icon-action" aria-label="More views" title="More views" aria-expanded={moreOpen} onclick={toggleMore} bind:this={moreButton}><AppIcon name="ellipsis" size={16} /></button>
+      {#if pageMode}<button class="task-icon-action" aria-label="More views" title="More views" aria-expanded={moreOpen} onclick={toggleMore} bind:this={moreButton}><AppIcon name="ellipsis" size={16} /></button>{/if}
       </div><button class="task-new primary" onclick={() => void oncreate()}><AppIcon name="plus" size={16} />New</button>
     </div>
   </div>
-  {#if moreOpen}<div class="task-more-menu glass-menu" use:liquidSurface={{ anchor: () => moreButton }} in:liquidTransition|global out:liquidTransition|global style:left={`${morePosition.left}px`} style:top={`${morePosition.top}px`}>{#if !pageMode}<button aria-pressed={readState?.view === 'tasks_done'} onclick={() => { closeMore(); void onview('tasks_done'); }}><AppIcon name="circle-check" size={15} />Done</button>{/if}<button disabled title="Recurring: coming later"><AppIcon name="refresh" size={15} />Recurring<small>Coming later</small></button><button disabled title="Active Content: coming later"><AppIcon name="file-text" size={15} />Active Content<small>Coming later</small></button></div>{/if}
+  {#if pageMode && moreOpen}<div class="task-more-menu glass-menu" use:liquidSurface={{ anchor: () => moreButton }} in:liquidTransition|global out:liquidTransition|global style:left={`${morePosition.left}px`} style:top={`${morePosition.top}px`}><button disabled title="Recurring: coming later"><AppIcon name="refresh" size={15} />Recurring<small>Coming later</small></button><button disabled title="Active Content: coming later"><AppIcon name="file-text" size={15} />Active Content<small>Coming later</small></button></div>{/if}
   {#if readState?.busy && !page}<p role="status" class="task-read-status">Loading Tasks…</p>{/if}
   {#if readState?.error}<p class="error" role="alert">Read failed: {readState.error}</p><button onclick={() => void onretry()}>Retry Tasks</button>{/if}
   {#if toggleError}<p class="error" role="alert">{toggleError}</p>{/if}
@@ -94,21 +102,15 @@
     {:else if page.groups.length}
       <div class="home-groups task-groups">
         {#each page.groups as group (group.key)}
-          {@const project = projectRef(group)}
-          {@const label = homeGroupLabel(group, readState?.view)}
-          <div class="group-open-shell">
-            <details open class="home-group task-group" data-group-key={group.key}>
-              <summary><span class="task-group-label">{#if project}<AppIcon name={visualIconName(project.icon, 'project')} color={project.icon_color ?? undefined} size={20} />{/if}<span class="task-group-title">{label}{group.project_archived ? " · archived" : ''}</span><span class="task-group-count" title="Occurrences on this page">{group.entity_ids.length}</span></span></summary>
-              {#each group.entity_ids as id (id)}{@const row = page.items.find(item => item.entity.id === id)}{#if row}<HomeRow item={row} {onopen} ontoggle={toggleTask} toggleDisabled={!!readState?.busy || togglingId !== ''} taskStyle omitContextId={group.project_id ?? undefined} />{/if}{/each}
-              {#if !group.entity_ids.length}<p class="home-empty">No tasks on this page.</p>{/if}
-              {#if group.key !== 'unavailable'}<button class="home-new task-add-row" onclick={() => void ongroupcreate(group)}><AppIcon name="plus" size={16} />New task</button>{/if}
-            </details>
-            {#if group.project_id}<button class="group-open" aria-label={`Open ${label}`} title={`Open ${label}`} onclick={() => void onopen(group.project_id!)}><AppIcon name="arrow-up-right" size={15} /></button>{/if}
-          </div>
+          <TaskGroup {group} project={projectRef(group)} label={homeGroupLabel(group, readState?.view)} {onopen}>
+            {#each group.entity_ids as id (id)}{@const row = page.items.find(item => item.entity.id === id)}{#if row}<HomeRow item={row} {onopen} ontoggle={toggleTask} toggleDisabled={!!readState?.busy || togglingId !== ''} taskStyle {taskDetails} omitContextId={group.project_id ?? undefined} />{/if}{/each}
+            {#if !group.entity_ids.length}<p class="home-empty">No tasks on this page.</p>{/if}
+            {#if group.key !== 'unavailable'}<button class="home-new task-add-row" onclick={() => void ongroupcreate(group)}><AppIcon name="plus" size={16} />New task</button>{/if}
+          </TaskGroup>
         {/each}
       </div>
     {:else}
-      <div class="home-rows task-rows">{#each page.items as row (row.entity.id)}<HomeRow item={row} {onopen} ontoggle={toggleTask} toggleDisabled={!!readState?.busy || togglingId !== ''} taskStyle />{/each}{#if !page.items.length}<p class="home-empty">No Tasks in this view.</p>{/if}</div>
+      <div class="home-rows task-rows">{#each page.items as row (row.entity.id)}<HomeRow item={row} {onopen} ontoggle={toggleTask} toggleDisabled={!!readState?.busy || togglingId !== ''} taskStyle {taskDetails} />{/each}{#if !page.items.length}<p class="home-empty">No Tasks in this view.</p>{/if}</div>
       <button class="home-new task-add-row" onclick={() => void oncreate()}><AppIcon name="plus" size={16} />New task</button>
     {/if}
     {#if page.next_cursor && !calendarView}<footer class="section-row-footer"><button class="section-row-action" disabled={readState?.busy || readState?.stale} onclick={() => void onnext()}><AppIcon name="arrow-down" size={15} />Load more</button></footer>{/if}

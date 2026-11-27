@@ -55,7 +55,7 @@ export function primaryPalette(value: string, theme: Theme): Record<string, stri
   const color = normalizeColor(value) ?? DEFAULT_PRIMARY_COLOR;
   const background = theme === 'dark' ? '#191919' : '#ffffff';
   const surface = theme === 'dark' ? '#202020' : '#f7f7f5';
-  // Icons/focus require 3:1; links target 4.5:1. Primary buttons use white text in CSS.
+  // Icons require 3:1; links target 4.5:1. Primary buttons use white text in CSS.
   let accent = readable(color, surface, 3.1, theme);
   const selectionAmount = theme === 'dark' ? 0.22 : 0.12;
   const contrastTarget = theme === 'dark' ? '#ffffff' : '#000000';
@@ -70,7 +70,7 @@ export function primaryPalette(value: string, theme: Theme): Record<string, stri
   return {
     '--primary-color': color, '--accent': accent, '--accent-text': text,
     '--glass-action-tint': readable(color, '#ffffff', 7, 'light'),
-    '--accent-hover': colorContrast(hover, text) >= 4.5 ? hover : accent, '--focus': link,
+    '--accent-hover': colorContrast(hover, text) >= 4.5 ? hover : accent,
     '--link': link, '--section-icon': accent,
     '--selected': mix(background, accent, selectionAmount),
     '--section-bg': mix(background, accent, theme === 'dark' ? 0.22 : 0.10),

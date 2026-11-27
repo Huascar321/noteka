@@ -36,6 +36,26 @@ Cada detalle SHALL ofrecer Switch peek mode con Side peek derecho, Center peek, 
 - **WHEN** se usa Side peek, Center peek o un viewport estrecho en cualquier tema
 - **THEN** el detalle tiene scroll propio y controles accesibles, Center peek contiene el foco y atenua el contexto, Escape permite cierre protegido y cerrar devuelve el foco al origen; no hay overflow horizontal global
 
+#### Scenario: Identificar el botón de cierre
+
+- **WHEN** un detalle se presenta como Side peek, Center peek o Full page con origen
+- **THEN** Side peek muestra un chevron hacia la derecha y los modos Center peek y Full page muestran una X. El botón conserva su etiqueta accesible y la guardia de cambios pendientes
+
+#### Scenario: Volver desde una propiedad vinculada
+
+- **WHEN** se abre el detalle de un vínculo de las propiedades de una Task o Note
+- **THEN** el destino SHALL mostrar Back con una flecha debajo de la barra. Activarlo devuelve a la Task o Note de origen y aplica la guardia vigente si va a cerrar o reemplazar el destino
+
+#### Scenario: Mover el puntero fuera de Center peek
+
+- **WHEN** el puntero pasa del detalle centrado a su fondo atenuado
+- **THEN** la vista de origen sigue visible con la misma atenuación y el clic sobre el fondo conserva el cierre protegido
+
+#### Scenario: Cerrar Center peek sin un destello
+
+- **WHEN** se confirma el cierre del detalle centrado
+- **THEN** el detalle y la atenuación del fondo se desvanecen juntos sobre la misma vista de origen. Con movimiento reducido, el cambio de vista es inmediato
+
 ### Requirement: Modo de apertura predeterminado local
 
 El selector SHALL permitir elegir un modo predeterminado global para nuevas aperturas. La preferencia MUST persistir localmente con validación, inicialmente Side peek. Cambiarla no altera la presentación actual ni documentos; un valor inválido o almacenamiento inaccesible MUST permitir continuar, con fallback seguro y fallo recuperable de escritura.

@@ -33,4 +33,5 @@ coverage/
 /src-tauri/binaries/
 /.playwright-cli/
 /output/playwright/
+/output/performance/
 __pycache__/

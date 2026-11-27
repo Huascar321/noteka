@@ -37,7 +37,8 @@ async (page) => {
   };
   const check = (value, name) => { if (!value) throw Error(name); checks.push(name); };
   const settled = async section => page.waitForFunction(selector => document.querySelector(selector)?.getAttribute('aria-busy') === 'false', section);
-  const notes = page.locator('.home [data-home-section="note"]');
+  const homeNotes = page.locator('.home [data-home-section="note"]');
+  let notes = homeNotes;
   const projects = page.locator('.home [data-home-section="project"]');
   const noteRows = () => notes.locator('.home-item');
   try {
@@ -50,7 +51,7 @@ async (page) => {
     await settled('.home [data-home-section="note"]');
     await control('refresh_benchmark_seed', { total: 1000 });
     await page.waitForFunction(() => [...document.querySelectorAll('.home [data-home-section]')].every(section => section.getAttribute('aria-busy') === 'false'));
-    await control('home_read', { view: 'notes_library', delay: 700, failure: false });
+    await control('home_read', { view: 'notes_general', delay: 700, failure: false });
     const beforeRefresh = await page.evaluate(() => {
       const root = document.querySelector('.workspace-tab-panel.active .home');
       const projects = root.querySelector('[data-home-section="project"]');
@@ -70,11 +71,17 @@ async (page) => {
     await page.waitForFunction(() => [...document.querySelectorAll('.home [data-home-section]')].every(section => section.getAttribute('aria-busy') === 'false'));
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Refresh Notes');
     check(Math.abs((await page.evaluate(() => document.querySelector('.workspace-tab-panel.active .home').scrollTop)) - focusScroll) <= 1, 'restoring focus to an offscreen control does not scroll');
-    await control('home_read', { view: 'notes_library', delay: 0, failure: false });
+    await control('home_read', { view: 'notes_general', delay: 0, failure: false });
     await notes.getByRole('button', { name: 'All', exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll('.home [data-home-section="note"] .home-item').length === 10);
     await notes.getByRole('button', { name: 'Load more', exact: true }).click();
-    await page.waitForFunction(() => document.querySelectorAll('.home [data-home-section="note"] .home-item').length === 20);
+    const masterNotes = '.notes-page [data-home-section="note"]';
+    notes = page.locator(masterNotes);
+    await settled(masterNotes);
+    check(await page.locator('.notes-page [data-home-section="tag"]').count() === 0, 'Notes has no separate Tags section');
+    check(await notes.getByRole('group', { name: 'Notes views', exact: true }).getByRole('button', { name: 'All', exact: true }).getAttribute('aria-pressed') === 'true', 'Home opens Notes at the selected view');
+    await notes.getByRole('button', { name: 'Load more', exact: true }).click();
+    await page.waitForFunction(selector => document.querySelectorAll(selector + ' .home-item').length === 20, masterNotes);
     check(await noteRows().count() === 20, 'two pages loaded');
 
     await control('home_read', { view: 'notes_all', delay: 700, failure: false });
@@ -83,9 +90,9 @@ async (page) => {
     await notes.getByText('Updating; showing previous results.').waitFor();
     check(await noteRows().count() === 20, 'refresh keeps both pages visible');
     check(await notes.getByRole('button', { name: 'Load more', exact: true }).isDisabled(), 'old cursor disabled while refreshing');
-    await page.waitForFunction(() => document.querySelectorAll('.home [data-home-section="note"] .home-item').length === 10);
+    await page.waitForFunction(selector => document.querySelectorAll(selector + ' .home-item').length === 10, masterNotes);
     check(await noteRows().count() === 10, 'successful refresh returns to the first page');
-    await page.waitForFunction(() => document.activeElement?.matches('.home [data-home-section="note"] .home-tabs [aria-pressed="true"]'));
+    await page.waitForFunction(selector => document.activeElement?.matches(selector + ' .home-tabs [aria-pressed="true"]'), masterNotes);
     check(true, 'keyboard focus returns to the current view when its row is removed');
 
     await control('home_read', { view: 'notes_all', delay: 0, failure: true });
@@ -95,9 +102,11 @@ async (page) => {
     check(await notes.getByRole('button', { name: 'Load more', exact: true }).isDisabled(), 'stale cursor disabled after failure');
     await control('home_read', { view: 'notes_all', delay: 0, failure: false });
     await notes.getByRole('button', { name: 'Retry Notes' }).click();
-    await settled('.home [data-home-section="note"]');
+    await settled(masterNotes);
     check(await notes.getByText('Showing previous results; they may be out of date.').count() === 0, 'retry marks rows current');
 
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Home', exact: true }).click();
+    notes = homeNotes;
     await control('home_read', { view: 'projects_board', delay: 0, failure: false });
     await projects.getByRole('button', { name: 'Refresh Projects' }).click();
     await page.waitForFunction(() => document.querySelectorAll('.home [data-home-section="project"] .project-move-trigger').length > 0);

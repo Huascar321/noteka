@@ -82,6 +82,7 @@ pub enum BlockKind {
     Image,
     File,
     CollectionView,
+    Subtasks,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -118,6 +119,8 @@ pub struct CreateEntity {
     pub payload: Value,
     pub document: Option<Document>,
     pub context: Option<ContextLink>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contexts: Vec<ContextLink>,
     pub record: Option<RecordSeed>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -144,6 +147,8 @@ pub struct NoteFields {
     pub favorite: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_locked: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<NoteSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -268,6 +273,12 @@ pub struct TaskFields {
     pub priority: Priority,
     pub due_date: Option<String>,
     pub planned_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_task_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtasks_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board_order: Option<u32>,
     #[serde(default = "yes")]
     pub inbox: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -463,6 +474,7 @@ pub struct ListEntities {
     pub kind: Option<EntityKind>,
     pub state: Option<String>,
     pub classification: Option<String>,
+    pub parent_task_id: Option<String>,
     #[serde(default)]
     pub archived: bool,
     pub cursor: Option<String>,
@@ -488,6 +500,27 @@ pub struct ListRelations {
     pub entity_id: String,
     pub cursor: Option<String>,
     pub limit: Option<u32>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListBacklinks {
+    pub entity_id: String,
+    pub cursor: Option<String>,
+    pub limit: Option<u32>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct BacklinkSource {
+    pub id: String,
+    pub kind: EntityKind,
+    pub title: String,
+    pub icon: Option<String>,
+    pub icon_color: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct BacklinkPage {
+    pub total: usize,
+    pub items: Vec<BacklinkSource>,
+    pub next_cursor: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -519,6 +552,12 @@ pub struct Empty {}
 #[serde(deny_unknown_fields)]
 pub struct ImportAttachment {
     pub source_path: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ImportIconAttachment {
+    pub name: String,
+    pub base64: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -668,6 +707,8 @@ pub enum Operation {
     RelationRemove(RemoveRelation),
     #[serde(rename = "relation.list")]
     RelationList(ListRelations),
+    #[serde(rename = "document.backlinks")]
+    DocumentBacklinks(ListBacklinks),
     #[serde(rename = "external.link")]
     ExternalLink(LinkExternalResource),
     #[serde(rename = "external.unlink")]
@@ -678,6 +719,8 @@ pub enum Operation {
     ChangesList(ListChanges),
     #[serde(rename = "attachment.import")]
     AttachmentImport(ImportAttachment),
+    #[serde(rename = "attachment.import_icon")]
+    AttachmentImportIcon(ImportIconAttachment),
     #[serde(rename = "attachment.read")]
     AttachmentRead(IdInput),
     #[serde(rename = "document.export")]
@@ -835,6 +878,7 @@ pub struct Contract {
     pub relation_result: RelationResult,
     pub entities: Page<Entity>,
     pub relations: Page<Relation>,
+    pub backlinks: BacklinkPage,
     pub changes: Page<Change>,
     pub backup: BackupInfo,
     pub attachment: Attachment,

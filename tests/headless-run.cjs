@@ -57,7 +57,7 @@ async (page) => {
     await people.locator('.home-coverage').waitFor();
     if(await next.getAttribute('aria-pressed')!=='true')throw new Error('Enter no cambió vista People');
     await page.keyboard.press('Tab');
-    if(!await page.evaluate(()=>document.activeElement?.getAttribute('aria-pressed')==='false'&&document.activeElement.matches(':focus-visible')&&getComputedStyle(document.activeElement).outlineStyle!=='none'))throw new Error('Tab/foco visible de vista People');
+    if(!await page.evaluate(()=>document.activeElement?.getAttribute('aria-pressed')==='false'&&document.activeElement.matches(':focus-visible')&&getComputedStyle(document.activeElement).outlineStyle==='none'&&getComputedStyle(document.activeElement).boxShadow.includes('0px -2px')))throw new Error('Tab/foco visible de vista People');
     checks.push('Enter cambia vista y Tab conserva foco visible de control nombrado');
     const summary=page.locator('[data-home-section="project"] summary').first();
     const original=await summary.evaluate(el=>el.parentElement.open);

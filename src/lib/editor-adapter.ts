@@ -5,7 +5,7 @@ const names = {
   paragraph: 'paragraph', heading: 'heading', bullet_list: 'bulletList', ordered_list: 'orderedList',
   list_item: 'listItem', task_list: 'taskList', task_item: 'taskItem', blockquote: 'blockquote',
   horizontal_rule: 'horizontalRule', code_block: 'codeBlock', image: 'image', file: 'file',
-  collection_view: 'collectionView',
+  collection_view: 'collectionView', subtasks: 'subtaskBoard',
 } as const;
 const containers = new Set(['bullet_list', 'ordered_list', 'list_item', 'task_list', 'task_item', 'blockquote']);
 const keys: Record<string, string[]> = { heading: ['level'], ordered_list: ['start'], task_item: ['checked'], code_block: ['language'], image: ['attachment_id', 'alt'], file: ['attachment_id', 'name'], collection_view: ['collection_id', 'view_id'] };

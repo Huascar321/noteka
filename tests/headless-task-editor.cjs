@@ -17,7 +17,34 @@ async (page) => {
   });
   const control = async (step, input = {}) => { const r = await page.request.post(origin + '/__test__/control', { data: { step, input } }); if (!r.ok()) throw Error(step + ': ' + await r.text()); return r.json(); };
   const check = (condition, label) => { if (!condition) throw Error(label); checks.push(label); };
+  const hasCaretOnly = editor => editor.evaluate(element => {
+    const style = getComputedStyle(element);
+    const selection = document.getSelection();
+    const caret = element instanceof HTMLTextAreaElement
+      ? element.selectionStart === element.selectionEnd
+      : selection?.isCollapsed && element.contains(selection.anchorNode);
+    return document.documentElement.dataset.focusModality === 'keyboard' &&
+      document.activeElement === element && caret &&
+      style.caretColor !== 'rgba(0, 0, 0, 0)' && style.boxShadow === 'none' && style.outlineStyle === 'none';
+  });
   const pane = () => page.locator('.workspace-tab-panel.peek:not(.peek-hidden):visible').last();
+  const moveLastBlockToTop = async (editor, label) => {
+    const blocks = editor.locator(':scope > [data-id]');
+    const ids = () => blocks.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-id')));
+    const original = await ids();
+    await blocks.last().hover();
+    const grip = await pane().getByRole('button', { name: 'Block actions', exact: true }).boundingBox();
+    const first = await blocks.first().boundingBox();
+    const x = grip.x + grip.width / 2;
+    await page.mouse.move(x, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, first.y + first.height / 4, { steps: 10 });
+    check(await pane().locator('.block-drop-line').isVisible(), `${label} previews a drop in the six-dot gutter`);
+    await page.mouse.up();
+    check(JSON.stringify(await ids()) === JSON.stringify([original.at(-1), ...original.slice(0, -1)]), `${label} reorders existing block IDs`);
+    await page.keyboard.press('Meta+z');
+    check(JSON.stringify(await ids()) === JSON.stringify(original), `${label} can undo the drag`);
+  };
   const open = async title => {
     if (!await page.getByRole('button', { name: 'Search', exact: true }).isVisible()) await page.getByRole('button', { name: 'Expand sidebar', exact: true }).click();
     const search = page.getByRole('combobox', { name: 'Search workspace' });
@@ -40,12 +67,17 @@ async (page) => {
     await control('entity_create', { kind: 'note', title: 'Nota de control', document: original });
     await open('Tarea sin cuerpo');
     const editor = () => pane().getByRole('textbox', { name: 'Task content' });
+    const starters = pane().getByRole('group', { name: 'Start task content', exact: true });
+    check(await starters.getByRole('button').count() === 1 && await starters.getByRole('button', { name: 'Task with Sub-Tasks', exact: true }).isVisible() && await starters.locator('p').count() === 0, 'Empty Task presents only Task with Sub-Tasks');
     check(await pane().locator('.task-document .page-editor').count() === 1, 'Task uses contextual editor');
     await editor().focus();
     let stored = await control('get', { id: empty.id });
     check(stored.revision === empty.revision && !stored.document, 'open and focus do not persist empty document');
     await pane().getByRole('button', { name: 'Close peek' }).click();
     await open('Tarea con bloques');
+    const taskTitle = pane().getByRole('textbox', { name: 'Entity title' });
+    await taskTitle.press('End');
+    check(await hasCaretOnly(taskTitle), 'Task title keeps the caret without a focus line');
     check(await pane().locator('.format-controls,.add-paragraph').count() === 0, 'legacy footer and toolbar absent');
     await editor().click(); await page.keyboard.press('End'); await page.keyboard.type(' /h1');
     await pane().getByRole('listbox', { name: 'Block commands' }).waitFor();
@@ -76,6 +108,7 @@ async (page) => {
     await page.mouse.click(box.x + box.width / 2, finalBox.y + finalBox.height + 22);
     check(await editor().locator('p').count() === beforeDuplicate + 2, 'repeated click reuses blank paragraph');
     await page.keyboard.type('Final guardado');
+    check(await hasCaretOnly(editor()), 'Typing in a Task keeps the caret without a focus line');
     check((await control('get', { id: task.id })).revision === task.revision, 'editing does not auto-save');
     await pane().getByRole('button', { name: /^Save/ }).click();
     await pane().getByText('Saved', { exact: true }).waitFor();
@@ -83,6 +116,7 @@ async (page) => {
     check(stored.revision > task.revision && JSON.stringify(stored.document).includes('Final guardado'), 'explicit save persists document');
     await pane().getByRole('button', { name: 'Close peek' }).click(); await open('Tarea con bloques');
     check(await editor().getByText('Final guardado').count() === 1, 'reopened task preserves written content');
+    await moveLastBlockToTop(editor(), 'Task');
     await editor().locator('p').last().click(); await page.keyboard.type(' pendiente');
     await pane().getByRole('button', { name: 'Close peek' }).click();
     const guard = page.getByRole('dialog', { name: 'You have unsaved changes' }); await guard.waitFor();
@@ -91,10 +125,16 @@ async (page) => {
     await pane().getByRole('button', { name: 'Close peek' }).click();
     await guard.getByRole('button', { name: 'Discard', exact: true }).click();
     await open('Nota de control');
+    const noteTitle = pane().getByRole('textbox', { name: 'Note title' });
+    await noteTitle.press('End');
+    check(await hasCaretOnly(noteTitle), 'Note title keeps the caret without a focus line');
     const noteEditor = pane().getByRole('textbox', { name: 'Note content' });
     const noteLast = await noteEditor.locator('p').last().boundingBox(), noteBox = await noteEditor.boundingBox();
     await page.mouse.click(noteBox.x + noteBox.width / 2, noteLast.y + noteLast.height + 22);
     check(await noteEditor.locator('p').count() === 2, 'Note still continues below its last block');
+    await page.keyboard.type('Nuevo párrafo');
+    check(await hasCaretOnly(noteEditor), 'Typing in a Note keeps the caret without a focus line');
+    await moveLastBlockToTop(noteEditor, 'Note');
     check(errors.length === 0 && external.length === 0, `browser errors ${JSON.stringify(errors)}; external requests ${JSON.stringify(external)}`);
     await control('finish', { ok: true, checks });
   } catch (error) { throw Error(`After ${checks.length} checks (${checks.at(-1)}): ${error.stack || error}`); }

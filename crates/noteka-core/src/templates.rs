@@ -154,6 +154,7 @@ impl Workspace {
                 payload: json!({"inbox":false}),
                 document: Some(d.document),
                 context: None,
+                contexts: Vec::new(),
                 record: Some(RecordSeed {
                     collection_id: c.id,
                     values: d.values,

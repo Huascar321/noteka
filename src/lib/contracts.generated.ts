@@ -101,6 +101,7 @@ export type AttachmentIndexResult =
 export type IndexValidation = "canonical_text_and_postings";
 export type IndexCoverageScope = "selected_generations";
 export type IndexSourceValidation = "not_checked" | "returned_candidates";
+export type EntityKind = "note" | "task" | "project" | "tag" | "person";
 export type FilterExpression =
   | {
       filter: PropertyFilter;
@@ -140,7 +141,6 @@ export type PropertyKind =
   | "relation"
   | "created_at"
   | "updated_at";
-export type EntityKind = "note" | "task" | "project" | "tag" | "person";
 export type ExportValue = string | number;
 export type BatchOperation =
   | "entity.create"
@@ -586,6 +586,10 @@ export type Operation =
       operation: "relation.list";
     }
   | {
+      input: ListBacklinks;
+      operation: "document.backlinks";
+    }
+  | {
       input: LinkExternalResource;
       operation: "external.link";
     }
@@ -604,6 +608,10 @@ export type Operation =
   | {
       input: ImportAttachment;
       operation: "attachment.import";
+    }
+  | {
+      input: ImportIconAttachment;
+      operation: "attachment.import_icon";
     }
   | {
       input: IdInput;
@@ -697,7 +705,8 @@ export type BlockKind =
   | "code_block"
   | "image"
   | "file"
-  | "collection_view";
+  | "collection_view"
+  | "subtasks";
 export type ExportFormat = "json" | "markdown";
 export type WorkflowView = "inbox" | "my_day" | "pending" | "overdue" | "active_projects" | "context";
 export type RetrievalSourceState = "current" | "stale" | "unknown";
@@ -734,6 +743,7 @@ export interface Contract {
   attachment_data: AttachmentData;
   attachment_index: AttachmentIndexResult;
   attachment_search: AttachmentSearchPage;
+  backlinks: BacklinkPage;
   backup: BackupInfo;
   batch_applied: BatchApplied;
   batch_plan: BatchPlan;
@@ -934,6 +944,18 @@ export interface AttachmentSearchHit {
   score: number;
   source: IndexedSource;
   text: string;
+}
+export interface BacklinkPage {
+  items: BacklinkSource[];
+  next_cursor?: string | null;
+  total: number;
+}
+export interface BacklinkSource {
+  icon?: string | null;
+  icon_color?: string | null;
+  id: string;
+  kind: EntityKind;
+  title: string;
 }
 export interface BackupInfo {
   path: string;
@@ -1366,6 +1388,7 @@ export interface HomeMetadata {
   planned_date?: string | null;
   priority?: string | null;
   project_end_date?: string | null;
+  source_created_at?: string | null;
   source_updated_at?: string | null;
   source_updated_days_ago?: number | null;
   state?: string | null;
@@ -1430,6 +1453,7 @@ export interface NoteFields {
   note_type?: NoteType | null;
   page_locked?: boolean | null;
   source?: NoteSource | null;
+  url?: string | null;
 }
 export interface OcrRegionPage {
   covers_generation: boolean;
@@ -1920,6 +1944,7 @@ export interface RestoreInput {
 }
 export interface CreateEntity {
   context?: ContextLink | null;
+  contexts?: ContextLink[];
   document?: Document | null;
   kind: EntityKind;
   payload?: {
@@ -1944,6 +1969,7 @@ export interface ListEntities {
   cursor?: string | null;
   kind?: EntityKind | null;
   limit?: number | null;
+  parent_task_id?: string | null;
   state?: string | null;
 }
 export interface UpdateEntity {
@@ -1968,6 +1994,11 @@ export interface RemoveRelation {
   id: string;
 }
 export interface ListRelations {
+  cursor?: string | null;
+  entity_id: string;
+  limit?: number | null;
+}
+export interface ListBacklinks {
   cursor?: string | null;
   entity_id: string;
   limit?: number | null;
@@ -2000,6 +2031,10 @@ export interface ListChanges {
 }
 export interface ImportAttachment {
   source_path: string;
+}
+export interface ImportIconAttachment {
+  base64: string;
+  name: string;
 }
 export interface ExportDocument {
   destination: string;
@@ -2092,13 +2127,16 @@ export interface TagFields {
   source_activity_at?: string | null;
 }
 export interface TaskFields {
+  board_order?: number | null;
   due_date?: string | null;
   icon?: string | null;
   icon_color?: string | null;
   inbox?: boolean;
+  parent_task_id?: string | null;
   planned_date?: string | null;
   priority?: "low" | "normal" | "high";
   state?: "todo" | "doing" | "done";
+  subtasks_enabled?: boolean | null;
 }
 export interface Template {
   collection_id: string;

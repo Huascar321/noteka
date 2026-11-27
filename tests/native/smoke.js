@@ -16,7 +16,7 @@
   };
   const click = async label => {
     if (!document.hasFocus()) { await control('focus_host'); await wait(() => document.hasFocus(), 'foco antes de ' + label); }
-    const commandRoutes = ['Archive','Inbox','My Day','Pending','Overdue','Active Projects','Areas','Resources'];
+    const commandRoutes = ['Archive','Inbox','Pending','Overdue','Active Projects','Areas','Resources'];
     if (label === 'Search' || commandRoutes.includes(label)) {
       await wait(() => document.querySelector('.sidebar-search') && !document.querySelector('.sidebar-search').disabled, 'buscador habilitado para ' + label);
       document.querySelector('.sidebar-search').click();
@@ -36,6 +36,14 @@
   };
   const fill = (selector, value) => { const el = document.querySelector(selector); if (!el) throw new Error(`Campo missing: ${selector}`); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
   const change = async (selector, value) => { const el = document.querySelector(selector); if (!el) throw new Error(`Campo missing: ${selector}`); if (el.type === 'checkbox') el.checked = value; else el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); await delay(); };
+  const changeTaskOption = async (kind, label, option) => {
+    await click(`Task ${kind}: ${label}`);
+    const choice = () => [...document.querySelectorAll(`[role="menu"][aria-label="Task ${kind}"]:not([inert]) [role="menuitemradio"]`)].find(item => item.textContent.trim() === option);
+    await wait(choice, `opción disponible: ${option}`);
+    choice().click();
+    await wait(() => button(`Task ${kind}: ${option}`), `opción elegida: ${option}`);
+  };
+  const changeTaskStatus = (label, option) => changeTaskOption('status', label, option);
   const saved = () => document.querySelector('.save-status')?.textContent === "Saved";
   const paragraph = n => document.querySelector(`.noteka-document > p:nth-of-type(${n})`);
   const editParagraph = async (n, value) => {
@@ -166,7 +174,7 @@
     assert(text().includes(info.path), 'Ruta del workspace visible');
     key('n'); await wait(() => document.querySelector("[aria-label=\"Note title\"]"), 'captura');
     assert(document.activeElement.getAttribute('aria-label') === 'Título de la nota', 'Creación por teclado y foco');
-    assert(getComputedStyle(document.activeElement).outlineStyle !== 'none', 'Foco identificable');
+    assert(getComputedStyle(document.activeElement).outlineStyle === 'none' && getComputedStyle(document.activeElement).boxShadow.includes('0px -2px'), 'Foco identificable');
     fill("[aria-label=\"Note title\"]", 'Nota integrada'); await editParagraph(1, 'Texto original');
     await click('+ Añadir párrafo'); await editParagraph(2, 'Segundo párrafo'); key('s');
     await wait(() => text().includes('Guardado') && !text().includes('Guardando'), 'guardar');
@@ -256,7 +264,9 @@
     assert(document.querySelector('.dashboard').textContent.includes('Nota en CRE'), 'Dashboard abre IDs compartidos, no copias');
     const day = (await control('workflow', { view: 'my_day' })).date;
     const previous = new Date(`${day}T12:00:00Z`); previous.setUTCDate(previous.getUTCDate() - 1); const due = previous.toISOString().slice(0, 10);
-    await click("Capture a task here"); fill("[aria-label=\"Entity title\"]", 'Tarea en CRE'); await change("[aria-label=\"Priority\"]", 'high'); await change("[aria-label=\"Planned date\"]", day);
+    await click("Capture a task here"); fill("[aria-label=\"Entity title\"]", 'Tarea en CRE'); await changeTaskOption('priority', 'Normal', 'High');
+    await click('Planned date'); await wait(() => document.querySelector('[aria-label="Choose planned date"]'), 'calendario Planned abierto');
+    document.querySelector(`.date-picker-day[data-date="${day}"]`).click(); await wait(() => !document.querySelector('.date-picker'), 'calendario Planned cerrado');
     document.querySelector('[aria-label="Due date"]').click(); await wait(() => document.querySelector('.date-picker'), 'calendario Due abierto');
     const dueMonth = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${due}T12:00:00Z`)),
       dueLabel = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${due}T12:00:00Z`));
@@ -265,22 +275,22 @@
     await click("Save"); await wait(saved, 'tarea guardada');
     const task = (await control('list')).items.find(e => e.title === 'Tarea en CRE');
     assert(task.payload.planned_date === day && task.payload.due_date === due && task.payload.priority === 'high', 'Fechas civiles y prioridad persistidas desde UI');
-    await click('My Day'); await wait(() => button('Tarea en CRE'), 'my day'); assert(document.querySelector('.entity-list').textContent.includes(day), 'My Day explicita día civil y zona');
+    assert((await control('workflow', { view: 'my_day' })).items.some(item => item.id === task.id), 'El campo Planned queda disponible en la consulta local');
     await click('Overdue'); assert(document.querySelector('.entity-list').textContent.includes('Tarea en CRE'), 'Vencida calculada por núcleo');
-    await click('Tarea en CRE'); await change("[aria-label=\"Task status\"]", 'done'); await click("Save"); await wait(saved, 'completar');
+    await click('Tarea en CRE'); await changeTaskStatus('To Do', 'Done'); await click("Save"); await wait(saved, 'completar');
     const completed = await control('get', { id: task.id }); assert(completed.id === task.id && completed.payload.due_date === due && completed.payload.state === 'done', 'Completar conserva identidad y fechas');
-    await click('My Day'); assert(!document.querySelector('.entity-list').textContent.includes('Tarea en CRE'), 'Completada sale de My Day');
+    assert(!(await control('workflow', { view: 'my_day' })).items.some(item => item.id === task.id), 'La consulta local excluye completadas');
     await click('Inbox');
     assert(!document.querySelector('.entity-list').textContent.includes('Nota en CRE'), 'Inbox derivado excluye notas vinculadas a un proyecto');
     assert(document.querySelector('.entity-list').textContent.includes('Nota integrada'), 'Inbox derivado incluye notas sin proyecto');
     assert((await control('get', { id: contextualNote.id })).document.blocks[0].content[0].text === 'Una única nota compartida', 'Inbox no reemplaza contenido');
     await click('Projects'); await click('Dashboard CRE'); assert(document.querySelector('.dashboard').textContent.includes('Tarea en CRE') && document.querySelector('.dashboard').textContent.includes('Nota en CRE'), 'Contexto conserva completadas y capturas vinculadas');
-    await click('Tarea en CRE'); const beforeConflict = await control('get', { id: task.id }); await change("[aria-label=\"Priority\"]", 'low');
+    await click('Tarea en CRE'); const beforeConflict = await control('get', { id: task.id }); await changeTaskOption('priority', 'High', 'Low');
     await control('cli_update', { id: task.id, expected_revision: beforeConflict.revision, title: 'Tarea en CRE CLI' }); key('s'); await wait(() => text().includes('Conflicto · Sin guardar'), 'conflicto tarea');
-    assert(document.querySelector("[aria-label=\"Priority\"]").value === 'low' && (await control('get', { id: task.id })).payload.priority === 'high', 'Conflicto de tarea preserva buffer y estado CLI');
-    await click("Reload saved version"); await click("Discard"); await wait(() => document.querySelector("[aria-label=\"Priority\"]")?.value === 'high', 'recarga tarea');
-    await control('failure_on'); await change("[aria-label=\"Priority\"]", 'low'); key('s'); await wait(() => text().includes('Error · Sin guardar'), 'error tarea');
-    assert(document.querySelector("[aria-label=\"Priority\"]").value === 'low' && (await control('get', { id: task.id })).payload.priority === 'high', 'Fallo de tarea conserva buffer sin commit parcial');
+    assert(button('Task priority: Low')?.dataset.priority === 'low' && (await control('get', { id: task.id })).payload.priority === 'high', 'Conflicto de tarea preserva buffer y estado CLI');
+    await click("Reload saved version"); await click("Discard"); await wait(() => button('Task priority: High')?.dataset.priority === 'high', 'recarga tarea');
+    await control('failure_on'); await changeTaskOption('priority', 'High', 'Low'); key('s'); await wait(() => text().includes('Error · Sin guardar'), 'error tarea');
+    assert(button('Task priority: Low')?.dataset.priority === 'low' && (await control('get', { id: task.id })).payload.priority === 'high', 'Fallo de tarea conserva buffer sin commit parcial');
     await control('failure_off'); await click("Retry"); await wait(saved, 'reintento tarea');
     document.querySelector("[aria-label=\"Remove relation to Dashboard CRE\"]").click(); await delay(); await wait(() => !document.querySelector("[aria-label=\"Remove relation to Dashboard CRE\"]"), 'quitar relación');
     assert(!text().includes('project → Dashboard CRE'), 'Quitar relación no elimina tarea');
@@ -295,8 +305,8 @@
     await click('Persona sintética'); assert(document.querySelector('.dashboard').textContent.includes('Tarea en CRE CLI'), 'Dashboard de persona consulta el mismo ID');
     await click('Tasks'); await click('Tarea en CRE CLI'); await change("[aria-label=\"Relation type\"]", 'tag'); fill("[aria-label=\"Relation ID\"]", tag.id); await wait(() => !button("Link").disabled, 'destino tag'); await click("Link"); await wait(() => text().includes('tag → Área sintética'), 'relación tag');
     await click('Área sintética'); assert(document.querySelector('.dashboard').textContent.includes('Tarea en CRE CLI'), 'Dashboard de recurso consulta relaciones compartidas');
-    await click('Tasks'); await click('Tarea en CRE CLI'); await change("[aria-label=\"Task status\"]", 'todo'); await control('close_request'); await wait(() => document.querySelector('dialog'), 'cierre tarea'); await click("Cancel");
-    assert(document.querySelector("[aria-label=\"Task status\"]").value === 'todo' && (await control('get', { id: task.id })).payload.state === 'done', 'Cierre cancelado de tarea preserva buffer no confirmado');
+    await click('Tasks'); await click('Tarea en CRE CLI'); await changeTaskStatus('Done', 'To Do'); await control('close_request'); await wait(() => document.querySelector('dialog'), 'cierre tarea'); await click("Cancel");
+    assert(button('Task status: To Do')?.dataset.state === 'todo' && (await control('get', { id: task.id })).payload.state === 'done', 'Cierre cancelado de tarea preserva buffer no confirmado');
     await click('Notes'); await click("Discard");
     // Precondición del recorrido de foco: .close() o una app externa pueden quitarlo.
     await control('focus_host'); await wait(() => document.hasFocus(), 'foco real antes de abrir origen');
@@ -536,7 +546,7 @@
     assert(saved() && (await control('get', { id: container.id })).revision === containerRevision && !embedded().querySelector('img') && !embedded().querySelector('.embedded-collection'), 'Refrescar vista refleja CLI sin escribir contenedor ni expandir previews/documentos');
     const readButton = [...embedded().querySelectorAll('button')].find(b => b.textContent === "Refresh embedded view"); readButton.focus(); readButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); readButton.click(); await delay();
     await wait(() => embedded()?.getAttribute('aria-busy') === 'false' && document.activeElement === readButton, 'lectura incrustada terminada y foco restituido');
-    assert(document.activeElement === readButton && readButton.matches(':focus') && getComputedStyle(readButton).outlineStyle !== 'none', 'Control incrustado utilizable por teclado con foco visible');
+    assert(document.activeElement === readButton && readButton.matches(':focus') && getComputedStyle(readButton).outlineStyle === 'none' && getComputedStyle(readButton).boxShadow.includes('0px -2px'), 'Control incrustado utilizable por teclado con foco visible');
     await editParagraph(1, 'Buffer protegido del contenedor'); await clickWithin(embedded(), "Open Registro actualizado por CLI"); await wait(() => document.querySelector('dialog'), 'guardia abrir desde base'); await click("Cancel");
     assert(paragraph(1).textContent.includes('Buffer protegido') && embedded(), 'Cancelar apertura incrustada conserva texto y referencia');
     await control('failure_on'); await clickWithin(embedded(), "Open Registro actualizado por CLI"); await click("Save and continue"); await wait(() => text().includes('SQLite'), 'fallo de guardado al abrir');

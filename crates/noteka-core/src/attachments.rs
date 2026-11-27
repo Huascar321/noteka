@@ -8,11 +8,13 @@ use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{Read, Write},
+    io::{Cursor, Read, Write},
     path::Path,
 };
 
 pub const MAX_ATTACHMENT_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_ICON_BYTES: usize = 1024 * 1024;
+const MAX_ICON_DECODE_BYTES: usize = 32 * 1024 * 1024;
 
 pub(crate) fn metadata(conn: &Connection, id: &str) -> Result<Attachment> {
     let a = conn.query_row(
@@ -108,12 +110,74 @@ impl Workspace {
         if !fs::metadata(path)?.is_file() {
             return Err(CoreError::validation("The source is not a regular file."));
         }
-        let mut source = fs::File::open(path)?;
+        let source = fs::File::open(path)?;
         if !source.metadata()?.is_file() || source.metadata()?.len() > MAX_ATTACHMENT_BYTES {
-            return Err(CoreError::validation(
-                "Import a regular file up to 64 MiB.",
-            ));
+            return Err(CoreError::validation("Import a regular file up to 64 MiB."));
         }
+        let name = path
+            .file_name()
+            .map(|part| part.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "archivo".into());
+        self.store_attachment(name, source, None)
+    }
+
+    pub fn attachment_import_icon(&mut self, input: ImportIconAttachment) -> Result<Attachment> {
+        if input.name.trim().is_empty()
+            || input.name.len() > 255
+            || input.name.contains(['/', '\\'])
+            || input.name.chars().any(char::is_control)
+        {
+            return Err(CoreError::validation("Choose a file with a valid name."));
+        }
+        let invalid = || CoreError::validation("Choose a valid PNG or SVG image of up to 1 MiB.");
+        if input.base64.len() > MAX_ICON_BYTES.div_ceil(3) * 4 {
+            return Err(invalid());
+        }
+        let bytes = STANDARD.decode(&input.base64).map_err(|_| invalid())?;
+        if bytes.is_empty() || bytes.len() > MAX_ICON_BYTES {
+            return Err(invalid());
+        }
+        let format = if mime(&bytes) == "image/png" {
+            let decoder = png::Decoder::new_with_limits(
+                Cursor::new(&bytes),
+                png::Limits {
+                    bytes: MAX_ICON_DECODE_BYTES,
+                },
+            );
+            let mut reader = decoder.read_info().map_err(|_| invalid())?;
+            let size = reader
+                .output_buffer_size()
+                .filter(|&size| size <= MAX_ICON_DECODE_BYTES)
+                .ok_or_else(invalid)?;
+            reader
+                .next_frame(&mut vec![0; size])
+                .map_err(|_| invalid())?;
+            "image/png"
+        } else {
+            let svg = std::str::from_utf8(&bytes).map_err(|_| invalid())?;
+            let options = roxmltree::ParsingOptions {
+                nodes_limit: 20_000,
+                ..Default::default()
+            };
+            let document =
+                roxmltree::Document::parse_with_options(svg, options).map_err(|_| invalid())?;
+            if !document
+                .root_element()
+                .has_tag_name(("http://www.w3.org/2000/svg", "svg"))
+            {
+                return Err(invalid());
+            }
+            "image/svg+xml"
+        };
+        self.store_attachment(input.name, bytes.as_slice(), Some(format))
+    }
+
+    fn store_attachment(
+        &mut self,
+        name: String,
+        mut source: impl Read,
+        known_mime: Option<&str>,
+    ) -> Result<Attachment> {
         let dir = self.path.join("attachments");
         fs::create_dir_all(&dir)?;
         if !fs::symlink_metadata(&dir)?.file_type().is_dir() {
@@ -131,9 +195,7 @@ impl Workspace {
             }
             bytes += n as u64;
             if bytes > MAX_ATTACHMENT_BYTES {
-                return Err(CoreError::validation(
-                    "The file grew beyond 64 MiB.",
-                ));
+                return Err(CoreError::validation("The file grew beyond 64 MiB."));
             }
             if header.is_empty() {
                 header.extend_from_slice(&buffer[..n.min(16)]);
@@ -144,11 +206,8 @@ impl Workspace {
         stage.as_file().sync_all()?;
         let a = Attachment {
             id: id(),
-            name: path
-                .file_name()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "archivo".into()),
-            mime: mime(&header).into(),
+            name,
+            mime: known_mime.unwrap_or_else(|| mime(&header)).into(),
             bytes,
             sha256: format!("{:x}", digest.finalize()),
         };

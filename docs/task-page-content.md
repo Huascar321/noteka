@@ -20,16 +20,27 @@ insertar, transformar, duplicar, mover y eliminar bloques, y clic debajo del
 se reutiliza. Los cambios permanecen en el borrador hasta guardarlos. Ver
 [editor contextual](note-editor.md) y [verificación](verification-task-block-editor.md).
 
-Status, Project y Due aparecen arriba. **View details** mantiene prioridad,
-fecha planificada y metadatos; Inbox ya no es una marca manual. Due abre un
-calendario local de vidrio (mes anterior/siguiente, Today y Clear) en lugar del
-popup nativo; el campo es un botón con el material de campo compacto que muestra
-la fecha corta o Empty, sin `input[type=date]` nativo, con cursor pointer y foco
-de retorno al elegir con Enter o Escape. Project abre su original con las guardias de salida;
+Status, Project, Due, Priority y Planned aparecen en el bloque de propiedades.
+Status y Priority comparten un menú con una marca en la opción actual. High
+lleva la misma llama que identifica las tareas de alta prioridad en Today.
+Planned y Due comparten el calendario local (mes anterior y
+siguiente, Today y Clear). Cada campo muestra la fecha corta o Empty y recupera
+el foco al elegir una fecha o pulsar Escape. Los cambios se confirman con
+**Save**. El menú de tres puntos abre **Page info** con la revisión, la fecha de
+actualización y la zona horaria. Project abre su original con las guardias de salida;
 su control de edición y las acciones de persona/tag abren selectores locales por
 nombre. En una tarea ya creada se puede modificar un vínculo sin guardar su
 borrador; el vínculo se confirma por separado. Los vínculos existentes se pueden
 abrir o desvincular sin eliminar las páginas relacionadas.
+
+En un borrador, **Project** permite elegir, reemplazar o quitar un proyecto.
+La selección se confirma al guardar la tarea. **Add icon** abre el selector
+desde el texto o el icono. **Upload image** admite archivos PNG y SVG locales.
+
+El campo **Project** y cada grupo en **Relations** muestran hasta dos vínculos.
+Si hay más, **+N** abre la lista completa. Hacé clic en el nombre para abrir
+el destino o en la **×** de su fila para desvincularlo. Las acciones **Add tag**
+y **Add person** agregan vínculos a sus grupos.
 
 Una Lista de pasos contiene checkboxes del documento; no crea entidades Task
 hijas ni cambia automáticamente el estado o progreso de la Task. Las estructuras
@@ -60,10 +71,17 @@ Se abrió mediante Playwright la Task de Notion indicada por el usuario, sin
 modificarla. Estaba vacía y ofrecía comenzar una página o elegir una plantilla.
 Noteka toma esa composición e incorpora estructuras de contenido locales.
 
-Content, subtareas/parent task, comentarios, recurrencias y registro de tiempo
-requieren capacidades propias. Esta entrega no copia sus acciones como si ya
-existieran. Tampoco recupera en lote cuerpos de otras tareas desde Notion ni
-modifica el importador histórico.
+**Task with Sub-Tasks** es la única opción de estructura del cuerpo vacío. Inserta el bloque con List, Board y Calendar en la primera posición y ocupa el lugar del párrafo vacío inicial. **Add Sub-Tasks** en el menú de tres puntos también inserta el bloque al principio y conserva el contenido existente debajo. Guardá el padre
+para crear sus subtareas. Mientras esté pendiente guardar, los botones **New**
+muestran “Save the parent task before creating subtasks.” al pasar el puntero.
+**New task** dentro de una columna toma el estado de
+esa columna. Cada subtarea se abre y edita como una tarea local y ofrece
+**Parent task** para volver al padre. Los tableros comparten el diseño y arrastre
+de Projects. En Sub-Tasks, el clic secundario y **Shift+F10** abren el menú **Delete** de la tarjeta. La acción archiva la subtarea y se puede revertir desde **Archive**. Para abrir **Move** con teclado, enfocá la tarjeta y presioná **Alt+Enter**.
+**Delete**, en el menú de seis puntos a la izquierda del bloque, quita el tablero
+del documento al guardar. Las subtareas reaparecen al usar **Add Sub-Tasks** de nuevo.
+
+Escribí `@` en un bloque de texto de Task o Note para buscar una nota del workspace. Elegila con Enter o clic. El enlace apunta a la nota original y se guarda con el cuerpo.
 
 El guardado sigue siendo explícito, con Guardar/Descartar/Cancelar y conservación
 del buffer ante conflicto o fallo. Ver [ADR0048](decisions/0048-task-owned-documents.md)

@@ -1,11 +1,10 @@
 <script lang="ts">
   import AppIcon from './AppIcon.svelte';
+  import type { BoardCardControls } from './cards-board';
   import type { HomeItem } from './contracts.generated';
   let { item, onopen, movable = false, moving = false, preview = false, dragging = false, dropBefore = false, onmove,
-    onpointerstart, onclickcapture }: {
-    item: HomeItem; onopen: (id: string) => Promise<void>; movable?: boolean; moving?: boolean;
-    preview?: boolean; dragging?: boolean; dropBefore?: boolean; onmove?: () => void;
-    onpointerstart?: (event: PointerEvent) => void; onclickcapture?: (event: MouseEvent) => void;
+    onpointerstart, onclickcapture }: BoardCardControls & {
+    item: HomeItem; onopen: (id: string) => Promise<void>;
   } = $props();
   const summary = $derived(item.summary?.kind === 'project' ? item.summary : undefined);
   const progress = $derived(summary?.progress_tenths);
@@ -15,8 +14,9 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Pointer movement has a keyboard Move button.) -->
 <article class="project-card" class:project-dragging={dragging} class:project-drop-before={dropBefore} data-project-id={preview ? undefined : item.entity.id}
+  data-board-card-id={preview ? undefined : item.entity.id}
   class:project-movable={movable && !moving} onpointerdown={onpointerstart} ondragstart={(event) => { if (movable) event.preventDefault(); }} {onclickcapture}>
-  {#if movable}<button class="project-move-trigger" aria-label={`Move ${item.entity.title}`} title="Move project" disabled={moving} onclick={() => onmove?.()}><AppIcon name="grip" size={15} /></button>{/if}
+  {#if movable}<button class="project-move-trigger" aria-label={`Move ${item.entity.title}`} title="Move project" disabled={moving} onclick={event => onmove?.(event.currentTarget)}><AppIcon name="grip" size={15} /></button>{/if}
   <button class="project-card-open" disabled={moving} onclick={() => void onopen(item.entity.id)} aria-label={`Open ${item.entity.title}`}>
     <span class="project-card-title"><AppIcon name={item.entity.icon ?? 'project'} color={item.entity.icon_color ?? undefined} size={19} /><span>{item.entity.title}</span></span>
     {#if summary?.available && progress != null}

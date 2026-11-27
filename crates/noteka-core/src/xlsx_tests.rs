@@ -188,7 +188,7 @@ fn read(w: &Workspace, j: &ExtractionJob, limit: u32, cursor: Option<String>) ->
 #[test]
 fn all_51_prior_operation_schemas_and_errors_keep_independent_baseline_hashes() {
     let mut c = crate::describe();
-    crate::xlsx_search_tests::legacy_home_query(&mut c);
+    crate::xlsx_search_tests::legacy_catalog_shapes(&mut c);
     crate::xlsx_search_tests::legacy_index_shapes(&mut c);
     for (key, hash) in [
         (

@@ -1271,6 +1271,63 @@
         }
       ]
     },
+    "BacklinkPage": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/BacklinkSource"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "items"
+      ],
+      "type": "object"
+    },
+    "BacklinkSource": {
+      "properties": {
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon_color": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/EntityKind"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title"
+      ],
+      "type": "object"
+    },
     "BackupInfo": {
       "properties": {
         "path": {
@@ -1725,7 +1782,8 @@
         "code_block",
         "image",
         "file",
-        "collection_view"
+        "collection_view",
+        "subtasks"
       ],
       "type": "string"
     },
@@ -2113,6 +2171,12 @@
               "type": "null"
             }
           ]
+        },
+        "contexts": {
+          "items": {
+            "$ref": "#/$defs/ContextLink"
+          },
+          "type": "array"
         },
         "document": {
           "anyOf": [
@@ -4116,6 +4180,12 @@
             "null"
           ]
         },
+        "source_created_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "source_updated_at": {
           "type": [
             "string",
@@ -4465,6 +4535,22 @@
       ],
       "type": "object"
     },
+    "ImportIconAttachment": {
+      "additionalProperties": false,
+      "properties": {
+        "base64": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "base64"
+      ],
+      "type": "object"
+    },
     "IndexCoverageScope": {
       "enum": [
         "selected_generations"
@@ -4634,6 +4720,32 @@
       ],
       "type": "object"
     },
+    "ListBacklinks": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entity_id": {
+          "type": "string"
+        },
+        "limit": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "entity_id"
+      ],
+      "type": "object"
+    },
     "ListChanges": {
       "additionalProperties": false,
       "properties": {
@@ -4714,6 +4826,12 @@
           "minimum": 0,
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "parent_task_id": {
+          "type": [
+            "string",
             "null"
           ]
         },
@@ -4961,6 +5079,12 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
           ]
         }
       },
@@ -6245,6 +6369,23 @@
           "additionalProperties": false,
           "properties": {
             "input": {
+              "$ref": "#/$defs/ListBacklinks"
+            },
+            "operation": {
+              "const": "document.backlinks",
+              "type": "string"
+            }
+          },
+          "required": [
+            "operation",
+            "input"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "input": {
               "$ref": "#/$defs/LinkExternalResource"
             },
             "operation": {
@@ -6317,6 +6458,23 @@
             },
             "operation": {
               "const": "attachment.import",
+              "type": "string"
+            }
+          },
+          "required": [
+            "operation",
+            "input"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "input": {
+              "$ref": "#/$defs/ImportIconAttachment"
+            },
+            "operation": {
+              "const": "attachment.import_icon",
               "type": "string"
             }
           },
@@ -9057,6 +9215,14 @@
     "TaskFields": {
       "additionalProperties": false,
       "properties": {
+        "board_order": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "due_date": {
           "type": [
             "string",
@@ -9079,6 +9245,12 @@
           "default": true,
           "type": "boolean"
         },
+        "parent_task_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "planned_date": {
           "type": [
             "string",
@@ -9092,6 +9264,12 @@
         "state": {
           "$ref": "#/$defs/TaskState",
           "default": "todo"
+        },
+        "subtasks_enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -9814,6 +9992,9 @@
     "attachment_search": {
       "$ref": "#/$defs/AttachmentSearchPage"
     },
+    "backlinks": {
+      "$ref": "#/$defs/BacklinkPage"
+    },
     "backup": {
       "$ref": "#/$defs/BackupInfo"
     },
@@ -10014,6 +10195,7 @@
     "relation_result",
     "entities",
     "relations",
+    "backlinks",
     "changes",
     "backup",
     "attachment",
